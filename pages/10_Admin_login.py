@@ -333,13 +333,13 @@ if st.session_state.admin:
             with st.form("search_match", clear_on_submit=True,border=False):
                 with st.container(horizontal=True):
                     klasse = st.selectbox("Klasse", ['LVL1/2','MX','DD','HD'],width=150, label_visibility="collapsed", placeholder="Klasse", index=None)
-                    stage_name = st.selectbox("Stage", ["Bracket","Quaters", "Semis", "Final", "Loser Final"], width=150,label_visibility="collapsed",placeholder="Stage", index=None)
+                    stage_name = st.selectbox("Stage", ["Group","Quaters", "Semis", "Final", "Loser Final"], width=150,label_visibility="collapsed",placeholder="Stage", index=None)
                     st.space("stretch")
                     submit = st.form_submit_button(":material/Search:\u00A0\u00A0Suchen",width=100)
             if submit:
                 if klasse in ["LVL1/2","MX","DD","HD"]:
                     st.session_state.game_class = klasse
-                if stage_name in ["Bracket","Quaters", "Semis", "Final", "Loser Final"]:
+                if stage_name in ["Group","Quaters", "Semis", "Final", "Loser Final"]:
                     st.session_state.stage = stage_name
                 st.session_state.searched_match=True
                 st.rerun()

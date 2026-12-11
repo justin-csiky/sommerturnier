@@ -641,6 +641,7 @@ if st.session_state.admin and not st.session_state.input_mode and (view!="displa
         with st.container(horizontal=True):
             draw_tree('HD',settings[0][1])
     with tab3:
+        st.subheader(":material/Add_2: Group number", anchor=False)
         with st.form("group_edit", clear_on_submit=True,border=False):
             with st.container(horizontal=True):
                 num = st.text_input("Gruppen Zahl",width=200,label_visibility="collapsed",placeholder=settings[0][1])
@@ -661,6 +662,7 @@ if st.session_state.admin and not st.session_state.input_mode and (view!="displa
                             conn.commit()
                     st.rerun()
         st.divider()
+        st.subheader(":material/Add_2: Add Team", anchor=False)
         with st.form("add_team", clear_on_submit=True,border=False):
             with st.container(horizontal=True):
                 name = st.text_input("Team Name",width=200,label_visibility="collapsed",placeholder="Team Name")
@@ -681,7 +683,7 @@ if st.session_state.admin and not st.session_state.input_mode and (view!="displa
                         conn.commit()
                         st.rerun()
         st.divider()
-        if c.execute("SELECT 1 FROM teams WHERE team_group=?",("A",)).fetchone() is None:
+        if c.execute("SELECT 1 FROM teams WHERE team_group=? and class=?",("A",klasse)).fetchone() is None:
             if st.button("Sort groups",key="group_gen",width=200):
                 teams=[row[0] for row in c.execute("SELECT id FROM teams WHERE class IN (?,?)",(klasse,'DD')).fetchall()]
                 random.shuffle(teams)
@@ -694,6 +696,25 @@ if st.session_state.admin and not st.session_state.input_mode and (view!="displa
                         conn.commit()
                     a+=1
                 st.rerun()
+        else:
+            teams = c.execute("SELECT id, name FROM teams WHERE class=?",(klasse,)).fetchall()
+            team_dict = {name: tid for tid, name in teams}
+            names = list(team_dict.keys())
+            st.subheader(":material/Add_2: Add Match", anchor=False)
+            with st.form("add_match", clear_on_submit=True, border=False):
+                with st.container(horizontal=True,border=False, vertical_alignment="center",key="first"):
+                    p1_name = st.selectbox("Team 1", names,width=200,placeholder="Team 1",label_visibility="collapsed", index=None)
+                    p2_name = st.selectbox("Team 2", names,width=200,placeholder="Team 2",label_visibility="collapsed", index=None)
+                    stage_name = st.selectbox("Stage", ["Group","Quaters", "Semis", "Final", "Loser Final"], width=150,label_visibility="collapsed",placeholder="Stage", index=None)
+                    st.space("stretch")
+                    submit = st.form_submit_button(":material/Add_Circle:\u00A0\u00A0Add",width=100)
+                if submit:                               
+                    c.execute("""
+                        INSERT INTO matches (player1_id, player2_id, court, is_visible, match_class, stage)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    """, (team_dict[p1_name], team_dict[p2_name], 0,0 ,klasse, stage_name))
+                    conn.commit()
+                    st.rerun()
     with tab4:
         with st.container():
             if c.execute("SELECT id FROM teams WHERE class=?",(klasse,)).fetchone() is not None:

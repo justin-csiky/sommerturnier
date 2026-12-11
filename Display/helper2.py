@@ -11,7 +11,8 @@ import time
 
 websites = [
     "https://xmasusp.streamlit.app/Matches?view=display",
-    "https://xmasusp.streamlit.app/Level_1_und_2_Turnier?view=display"
+    "https://xmasusp.streamlit.app/Herren_Doppel_Turnier?view=display"
+    "https://xmasusp.streamlit.app/Herren_Doppel_Turnier?view=display2"
 ]
 
 SCROLL_DURATION = 16000  # Dauer eines Scrollvorgangs in ms

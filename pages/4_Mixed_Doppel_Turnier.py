@@ -189,20 +189,20 @@ else:
     st.session_state.language="english"
     st.subheader("Mixed double", anchor=False)
 settings= c.execute("SELECT id, group_number, swiss_match_number FROM settings WHERE class =?",('MX',)).fetchall()
-if st.session_state.admin and not st.session_state.input_mode:
+if st.session_state.admin and not st.session_state.input_mode and (view!="display" and view!="display2"):
     if st.session_state.language=="german":
-        tab1,tab2,tab3=st.tabs(["Gruppenphase","Einstellungen","Spielliste"])
+        tab1,tab2=st.tabs(["Übersicht","Einstellungen"])
     elif st.session_state.language=="english":
-        tab1,tab2,tab3=st.tabs(["Group stage","Settings","Match list"])
+        tab1,tab2=st.tabs(["Overview","Settings"])
     with tab1:
         with st.container(horizontal=True):
             st.space("stretch")
             with st.container(width=500):
                 st.space("small")
                 if st.session_state.language=="german":
-                    grA = st.expander("Gruppe A", on_change="rerun",key="ad_gruppeA",expanded=True)
+                    grA = st.expander("Tabelle", on_change="rerun",key="ad_gruppeA",expanded=True)
                 elif st.session_state.language=="english":
-                    grA = st.expander("Group A", on_change="rerun",key="ad_gruppeA",expanded=True)
+                    grA = st.expander("Tabel", on_change="rerun",key="ad_gruppeA",expanded=True)
                 with grA:
                     raw = c.execute("""
                     SELECT name, total_wins DESC, total_loses ASC, total_wsets DESC, total_lsets ASC, total_wpoints DESC, total_lpoints ASC
@@ -222,33 +222,70 @@ if st.session_state.admin and not st.session_state.input_mode:
                         st.space("stretch")
             st.space("stretch")
     with tab2:
-        with st.form("add_match", clear_on_submit=True, border=False):
-            st.markdown(f"Current swiss match number is {settings[0][2]}")
-            with st.container(horizontal=True,border=False, vertical_alignment="center",key="first"):
-                input = st.text_input("Match number", type="default",label_visibility="collapsed",width=100)
-                submit = st.form_submit_button(":material/Add_Circle:\u00A0\u00A0Update",width=100)
-            if submit:                               
-                c.execute("UPDATE settings SET swiss_match_number=? WHERE class=?",(input,'MX'))
-                conn.commit()
-                st.rerun()
-
-
-
-
-else:
+            klasse = "MX"
+            st.subheader(":material/Add_2: Add Team", anchor=False)
+            with st.form("add_team", clear_on_submit=True,border=False):
+                with st.container(horizontal=True):
+                    name = st.text_input("Team Name",width=200,label_visibility="collapsed",placeholder="Team Name")
+                    st.space("stretch")
+                    submit = st.form_submit_button(":material/Add_Circle:\u00A0\u00A0Add",width=100)
+                if submit:
+                    if not name:
+                        st.error("Enter name")
+                    else:
+                        exists = c.execute("SELECT id FROM teams WHERE name=?", (name,)).fetchone()
+                        if exists:
+                            st.error("Team exists")
+                        else:
+                            c.execute("""
+                                INSERT INTO teams (name, wins, loses, wsets, lsets, class, team_group, quaters_nr_winner, semis_nr_winner, finals_winner)
+                                VALUES (?,0,0,0,0,?,?,0,0,0)
+                            """, (name,klasse,"A"))
+                            conn.commit()
+                            groupcheck = c.execute("SELECT group_name FROM groups WHERE class=?", (klasse,)).fetchall()
+                            checkbit=False
+                            for names in groupcheck:
+                                if names[0]=="A":
+                                    checkbit=True
+                            if not checkbit:
+                                c.execute("""
+                                    INSERT INTO groups (class, group_name, is_done)
+                                    VALUES (?,?,?)
+                                """, (klasse,"A",0))
+                                conn.commit()
+                            st.rerun()
+            st.divider()
+            teams = c.execute("SELECT id, name FROM teams WHERE class=?",(klasse,)).fetchall()
+            team_dict = {name: tid for tid, name in teams}
+            names = list(team_dict.keys())
+            st.subheader(":material/Add_2: Add Match", anchor=False)
+            with st.form("add_match", clear_on_submit=True, border=False):
+                with st.container(horizontal=True,border=False, vertical_alignment="center",key="first"):
+                    p1_name = st.selectbox("Team 1", names,width=200,placeholder="Team 1",label_visibility="collapsed", index=None)
+                    p2_name = st.selectbox("Team 2", names,width=200,placeholder="Team 2",label_visibility="collapsed", index=None)
+                    st.space("stretch")
+                    submit = st.form_submit_button(":material/Add_Circle:\u00A0\u00A0Add",width=100)
+                if submit:                               
+                    c.execute("""
+                        INSERT INTO matches (player1_id, player2_id, court, is_visible, match_class, stage)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    """, (team_dict[p1_name], team_dict[p2_name], 0,0 ,klasse, "Group"))
+                    conn.commit()
+                    st.rerun()
+elif view!="display" and view!="display2":
     if st.session_state.language=="german":
-        tab1= st.tabs(["Gruppenphase"])
+        tab1= st.tabs(["Übersicht"])
     elif st.session_state.language=="english":
-        tab1= st.tabs(["Group stage"])
+        tab1= st.tabs(["Overview"])
     with tab1[0]:
         with st.container(horizontal=True):
             st.space("stretch")
             with st.container(width=600):
                 st.space("small")
                 if st.session_state.language=="german":
-                    grA = st.expander("Gruppe A", on_change="rerun",key="ad_gruppeA",expanded=True)
+                    grA = st.expander("Tabelle", on_change="rerun",key="ad_gruppeA",expanded=True)
                 elif st.session_state.language=="english":
-                    grA = st.expander("Group A", on_change="rerun",key="ad_gruppeA",expanded=True)
+                    grA = st.expander("Tabel", on_change="rerun",key="ad_gruppeA",expanded=True)
                 with grA:
                     raw = c.execute("""
                     SELECT name, total_wins DESC, total_loses ASC, total_wsets DESC, total_lsets ASC, total_wpoints DESC, total_lpoints ASC
@@ -257,3 +294,16 @@ else:
                     """).fetchall()
                     print_table_alt(raw,'A')
             st.space("stretch")
+elif view=="display":
+    with st.container(horizontal=True):
+                st.space("stretch")
+                with st.container(width=600):
+                    st.space("small")
+                    with st.expander("Tabel", on_change="rerun",key="ad_gruppeA",expanded=True):
+                        raw = c.execute("""
+                        SELECT name, total_wins DESC, total_loses ASC, total_wsets DESC, total_lsets ASC, total_wpoints DESC, total_lpoints ASC
+                        FROM teams WHERE class LIKE '%MX%'
+                        ORDER BY total_wins DESC, total_loses ASC, total_wsets DESC, total_lsets ASC, total_wpoints DESC, total_lpoints ASC
+                        """).fetchall()
+                        print_table_alt(raw,'A')
+                st.space("stretch")

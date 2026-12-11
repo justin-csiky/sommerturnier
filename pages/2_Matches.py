@@ -94,16 +94,16 @@ def recompute_team_stats(mid, stage_name="Quaters", old_s1p1=0, old_s1p2=0, old_
     if sets1 > sets2:
         c.execute("UPDATE teams SET total_wins=total_wins-1 WHERE id=?", (p1,))
         c.execute("UPDATE teams SET total_loses=total_loses-1 WHERE id=?", (p2,))
-        if stage_name == "Bracket" or stage_name=="swiss":
+        if stage_name == "Group" or stage_name=="swiss":
             c.execute("UPDATE teams SET wins=wins-1 WHERE id=?", (p1,))
             c.execute("UPDATE teams SET loses=loses-1 WHERE id=?", (p2,))
     elif sets1 < sets2:
         c.execute("UPDATE teams SET total_wins=total_wins-1 WHERE id=?", (p2,))
         c.execute("UPDATE teams SET total_loses=total_loses-1 WHERE id=?", (p1,))
-        if stage_name == "Bracket" or stage_name=="swiss":
+        if stage_name == "Group" or stage_name=="swiss":
             c.execute("UPDATE teams SET wins=wins-1 WHERE id=?", (p2,))
             c.execute("UPDATE teams SET loses=loses-1 WHERE id=?", (p1,))
-    if stage_name == "Bracket" or stage_name=="swiss":
+    if stage_name == "Group" or stage_name=="swiss":
         c.execute("UPDATE teams SET wsets=wsets-? WHERE id=?", (sets1, p1))
         c.execute("UPDATE teams SET lsets=lsets-? WHERE id=?", (sets2, p1))
         c.execute("UPDATE teams SET wsets=wsets-? WHERE id=?", (sets2, p2))
@@ -136,18 +136,18 @@ def recompute_team_stats(mid, stage_name="Quaters", old_s1p1=0, old_s1p2=0, old_
     if sets1 > sets2:
         c.execute("UPDATE teams SET total_wins=total_wins+1 WHERE id=?", (p1,))
         c.execute("UPDATE teams SET total_loses=total_loses+1 WHERE id=?", (p2,))
-        if stage_name == "Bracket" or stage_name=="swiss":
+        if stage_name == "Group" or stage_name=="swiss":
             c.execute("UPDATE teams SET wins=wins+1 WHERE id=?", (p1,))
             c.execute("UPDATE teams SET loses=loses+1 WHERE id=?", (p2,))
         winner=p1
     else:
         c.execute("UPDATE teams SET total_wins=total_wins+1 WHERE id=?", (p2,))
         c.execute("UPDATE teams SET total_loses=total_loses+1 WHERE id=?", (p1,))
-        if stage_name == "Bracket" or stage_name=="swiss":
+        if stage_name == "Group" or stage_name=="swiss":
             c.execute("UPDATE teams SET wins=wins+1 WHERE id=?", (p2,))
             c.execute("UPDATE teams SET loses=loses+1 WHERE id=?", (p1,))
         winner=p2
-    if stage_name == "Bracket" or stage_name=="swiss":
+    if stage_name == "Group" or stage_name=="swiss":
         c.execute("UPDATE teams SET wsets=wsets+? WHERE id=?", (sets1, p1))
         c.execute("UPDATE teams SET lsets=lsets+? WHERE id=?", (sets2, p1))
         c.execute("UPDATE teams SET wsets=wsets+? WHERE id=?", (sets2, p2))
@@ -253,7 +253,7 @@ if st.session_state.admin and st.session_state.selected_match is None and not st
             with st.container(horizontal=True,border=False, vertical_alignment="center",key="first"):
                 p1_name = st.selectbox("Team 1", names,width=200,placeholder="Team 1",label_visibility="collapsed", index=None)
                 p2_name = st.selectbox("Team 2", names,width=200,placeholder="Team 2",label_visibility="collapsed", index=None)
-                stage_name = st.selectbox("Stage", ["Bracket","Quaters", "Semis", "Final", "Loser Final"], width=150,label_visibility="collapsed",placeholder="Stage", index=None)
+                stage_name = st.selectbox("Stage", ["Group","Quaters", "Semis", "Final", "Loser Final"], width=150,label_visibility="collapsed",placeholder="Stage", index=None)
                 court = st.selectbox("Court", list(range(1,10)), width=100,placeholder="Court",label_visibility="collapsed", index=None)
                 st.space("stretch")
                 submit = st.form_submit_button(":material/Add_Circle:\u00A0\u00A0Add",width=100)
