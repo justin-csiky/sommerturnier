@@ -46,6 +46,13 @@ st.markdown("""
 """, unsafe_allow_html=True)
 conn = get_connection()
 c = conn.cursor()
+st.markdown("""
+    <style>
+        .block-container {
+            padding-top: 0rem;
+        }
+    </style>
+""", unsafe_allow_html=True)
 # --- HELPERS ---
 def parse_score(v):
     try:
@@ -259,8 +266,8 @@ if st.session_state.admin and st.session_state.selected_match is None and not st
                 st.rerun()
                 
 matches = c.execute("""
-SELECT id, player1_id, player2_id, court, last_updated, is_visible, stage
-FROM matches
+SELECT id, player1_id, player2_id, court, last_updated, is_visible, stage, is_done
+FROM matches ORDER BY id DESC
 """).fetchall()
 #------------------
 #Top Bar
@@ -294,7 +301,7 @@ if st.session_state.selected_match is None:
     else:
         st.subheader("Ongoing Matches", anchor=False)
     for m in matches:
-        mid, p1, p2, court, updated, visible, match_stage = m
+        mid, p1, p2, court, updated, visible, match_stage,_ = m
         if visible:    
             name1 = get_team_name(p1)
             name2 = get_team_name(p2)
@@ -354,17 +361,21 @@ if st.session_state.selected_match is None:
     if st.session_state.admin and not st.session_state.input_mode:
         st.subheader("Ausgeblendete Matches", anchor=False)
         for m in matches:
-            mid, p1, p2, court, updated, visible, match_stage = m
-            if not visible:    
+            mid, p1, p2, court, updated, visible, match_stage, is_done = m
+            if not visible:
+                if is_done==1:
+                    colour= "#ff0000"
+                else:
+                    colour= "#008000"
                 name1 = get_team_name(p1)
                 name2 = get_team_name(p2)
                 with st.container(horizontal=True):
                     st.space("stretch")
                     with st.container(horizontal=True,border=True, vertical_alignment="center",horizontal_alignment="center",width="content",height=80):
                         if st.session_state.language=="german":
-                            st.markdown(f"Auf Feld {court}:")
+                            st.markdown(f"""<span style="color:{colour};">Auf Feld {court}:</span>""",unsafe_allow_html=True)
                         else:
-                            st.markdown(f"On court {court}:")
+                            st.markdown(f"""<span style="color:{colour};">On Court {court}:</span>""",unsafe_allow_html=True)
                         if match_stage=="Quaters":
                             if st.session_state.language=="german":
                                 st.markdown(f"""<div style="margin-top:-20px"><div style="text-align:center;"><span style="color:#CD7F32"><u>Viertelfinale</u></span></div><div style="text-align:center;"><b>{name1}</b> vs <b>{name2}</b></div></div>""", width=350,unsafe_allow_html=True)

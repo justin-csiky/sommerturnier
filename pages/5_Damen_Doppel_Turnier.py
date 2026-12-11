@@ -29,6 +29,13 @@ st.markdown("""
 """, unsafe_allow_html=True)
 conn = get_connection()
 c = conn.cursor()
+st.markdown("""
+    <style>
+        .block-container {
+            padding-top: 0rem;
+        }
+    </style>
+""", unsafe_allow_html=True)
 st.set_page_config(page_title="Sommerturnier",initial_sidebar_state="expanded",layout="wide",page_icon=":badminton:")
 def parse_to_int(v):
     try:

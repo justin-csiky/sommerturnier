@@ -1,0 +1,3 @@
+py -m pip install screeninfo
+py -m pip install playwright
+py -m pip install pygetwindow

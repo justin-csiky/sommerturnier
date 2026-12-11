@@ -707,7 +707,6 @@ def draw_tree(klasse, number_groups):
             </div>
             """, unsafe_allow_html=True)
 view=st.query_params.get("view")
-site=st.query_params.get("tab")
 if "admin" not in st.session_state:
     st.session_state.admin = False
 if "selected_match" not in st.session_state:
@@ -719,7 +718,7 @@ if "input_mode" not in st.session_state:
 #------------------
 #Top Bar
 #------------------
-if view != "display":
+if view != "display" and view!="display2":
     with st.container(horizontal=True):
         if st.button("🇩🇪"):
             st.session_state.language="german"
@@ -736,22 +735,22 @@ if view != "display":
         st.subheader("Level 1 and 2 tourney", anchor=False)
 else:
     st.session_state.language="english"
-    st.header("Level 1 and 2 tourney", anchor=False)
+    st.subheader("Level 1 and 2 tourney", anchor=False)
 settings= c.execute("SELECT id, group_number FROM settings WHERE class =?",('LVL1/2',)).fetchall()
-if st.session_state.admin and not st.session_state.input_mode and (view!="display"):
+if st.session_state.admin and not st.session_state.input_mode and (view!="display" and view!="display2"):
     if st.session_state.language== "german":
-        tab1,tab2,tab3=st.tabs(["Swiss Phase", "K/O-Phase","Einstellungen"])
+        tab1,tab2,tab3,tab4=st.tabs(["Swiss Phase", "K/O-Phase","Einstellungen", "Team Liste"])
     if st.session_state.language== "english":
-        tab1,tab2,tab3=st.tabs(["Swiss stage", "K/O phase","Setting"])
+        tab1,tab2,tab3,tab4=st.tabs(["Swiss stage", "K/O phase","Setting", "Team list"])
     with tab1:
         with st.container(horizontal=True):
             st.space("stretch")
             with st.container(width=500):
                 st.space("small")
                 if st.session_state.language== "german":
-                    grA = st.expander("Gruppe A", on_change="rerun",key="ad_gruppeA",expanded=True)
+                    grA = st.expander("Swiss Gruppe", on_change="rerun",key="ad_gruppeA",expanded=True)
                 if st.session_state.language== "english":
-                    grA = st.expander("Group A", on_change="rerun",key="ad_gruppeA",expanded=True)
+                    grA = st.expander("Swiss group", on_change="rerun",key="ad_gruppeA",expanded=True)
                 with grA:
                     raw = c.execute("""
                     SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
@@ -953,14 +952,16 @@ if st.session_state.admin and not st.session_state.input_mode and (view!="displa
                     VALUES (?, ?, ?, ?, ?, ?)
                 """, (teams[2][0], teams[3][0], 0,0 ,klasse, "Final"))
                 conn.commit()
-                st.rerun()
-        a = c.execute("SELECT * FROM rounds WHERE class=?",(klasse,)).fetchall()
-        for i in a:
-            print(i)            
-            
-elif view!="display":
+                st.rerun()   
+    with tab4:
+        with st.container():
+            if c.execute("SELECT id FROM teams WHERE class=?",(klasse,)).fetchone() is not None:
+                teams= [row[0] for row in c.execute("SELECT name FROM teams WHERE class=?",(klasse,)).fetchall()]
+                for i in teams:
+                    st.markdown(f"{i}")                  
+elif view!="display" and view!="display2":
     if st.session_state.language== "german":
-        tab1, tab2 = st.tabs(["Swissphase", "K/O-Phase"])
+        tab1, tab2 = st.tabs(["Swiss Phase", "K/O-Phase"])
     if st.session_state.language== "english":
         tab1, tab2 = st.tabs(["Swiss stage", "K/O phase"])
     with tab1:
@@ -969,9 +970,9 @@ elif view!="display":
             with st.container(width=600):
                 st.space("small")
                 if st.session_state.language== "german":
-                    grA = st.expander("Gruppe A", on_change="rerun",key="ad_gruppeA",expanded=True)
+                    grA = st.expander("Swiss Gruppe", on_change="rerun",key="ad_gruppeA",expanded=True)
                 if st.session_state.language== "english":
-                    grA = st.expander("Group A", on_change="rerun",key="ad_gruppeA",expanded=True)
+                    grA = st.expander("Swiss group", on_change="rerun",key="ad_gruppeA",expanded=True)
                 with grA:
                     raw = c.execute("""
                     SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
@@ -1020,45 +1021,20 @@ elif view!="display":
     with tab2:
         with st.container(horizontal=True):
             draw_tree('LVL1/2',settings[0][1])
-else:
+elif view=="display" and view!="display2":
     with st.container(horizontal=True):
-                st.space("stretch")
-                with st.container(width=600):
-                    st.space("small")
-                    grA = st.expander("Group A", on_change="rerun",key="ad_gruppeA",expanded=True)
-                    with grA:
-                        raw = c.execute("""
-                        SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
-                        FROM teams WHERE class LIKE '%LVL1/2%'
-                        ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
-                        """).fetchall()
-                        print_table_alt(raw,'A')
-                    # st.space("xxsmall")
-                    # grB = st.expander("Group B", on_change="rerun",key="ad_gruppeB",expanded=True)
-                    # with grB:
-                    #     raw = c.execute("""
-                    #     SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
-                    #     FROM teams WHERE class LIKE '%LVL1/2%'
-                    #     ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
-                    #     """).fetchall()
-                    #     print_table_alt(raw,'B')
-                    # st.space("xxsmall")
-                    # grC = st.expander("Group C", on_change="rerun",key="ad_gruppeC",expanded=True)
-                    # with grC:
-                    #     raw = c.execute("""
-                    #     SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
-                    #     FROM teams WHERE class LIKE '%LVL1/2%'
-                    #     ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
-                    #     """).fetchall()
-                    #     print_table_alt(raw,'C')
-                    # st.space("xxsmall")
-                    # if settings[0][1]==4:
-                    #     grD = st.expander("Group D", on_change="rerun",key="ad_gruppeD",expanded=True)
-                    #     with grD:
-                    #         raw = c.execute("""
-                    #         SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
-                    #         FROM teams WHERE class LIKE '%LVL1/2%'
-                    #         ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
-                    #         """).fetchall()
-                    #         print_table_alt(raw,'D')
-                st.space("stretch")
+        st.space("stretch")
+        with st.container(width=600):
+            st.space("small")
+            grA = st.expander("Swiss group", on_change="rerun",key="ad_gruppeA",expanded=True)
+            with grA:
+                raw = c.execute("""
+                SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
+                FROM teams WHERE class LIKE '%LVL1/2%'
+                ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
+                """).fetchall()
+                print_table_alt(raw,'A')
+        st.space("stretch")
+elif view!="display" and view=="display2":
+    with st.container(horizontal=True):
+                draw_tree('LVL1/2',settings[0][1])

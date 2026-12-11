@@ -57,7 +57,13 @@ st.markdown(
 st.set_page_config(page_title="Weihnachtsturnier",initial_sidebar_state="expanded",layout="wide",page_icon=":badminton:")
 # --- DATABASE SETUP ---
 initialize_database()
-
+st.markdown("""
+    <style>
+        .block-container {
+            padding-top: 0rem;
+        }
+    </style>
+""", unsafe_allow_html=True)
 # --- SESSION STATE ---
 if "admin" not in st.session_state:
     st.session_state.admin = False

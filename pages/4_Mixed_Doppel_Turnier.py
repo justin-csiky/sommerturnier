@@ -29,6 +29,13 @@ st.markdown("""
 """, unsafe_allow_html=True)
 conn = get_connection()
 c = conn.cursor()
+st.markdown("""
+    <style>
+        .block-container {
+            padding-top: 0rem;
+        }
+    </style>
+""", unsafe_allow_html=True)
 st.set_page_config(page_title="Sommerturnier",initial_sidebar_state="expanded",layout="wide",page_icon=":badminton:")
 def parse_to_int(v):
     try:
@@ -151,6 +158,7 @@ def finish_group(gname):
         placement+=1
     conn.commit()
     st.rerun()
+view=st.query_params.get("view")
 if "admin" not in st.session_state:
     st.session_state.admin = False
 if "selected_match" not in st.session_state:
@@ -162,19 +170,23 @@ if "input_mode" not in st.session_state:
 #------------------
 #Top Bar
 #------------------
-with st.container(horizontal=True):
-    if st.button("🇩🇪"):
-        st.session_state.language="german"
-        st.rerun()
-    if st.button("🇬🇧"):
-        st.session_state.language="english"
-        st.rerun()
-    st.space("stretch")
-    if st.button(":material/refresh: Reload",width=100):
-        st.rerun()
-if st.session_state.language=="german":
-    st.subheader("Mixed Doppel", anchor=False)
-elif st.session_state.language=="english":
+if view != "display" and view!="display2":
+    with st.container(horizontal=True):
+        if st.button("🇩🇪"):
+            st.session_state.language="german"
+            st.rerun()
+        if st.button("🇬🇧"):
+            st.session_state.language="english"
+            st.rerun()
+        st.space("stretch")
+        if st.button(":material/refresh: Reload",width=100):
+            st.rerun()
+    if st.session_state.language=="german":
+        st.subheader("Mixed Doppel", anchor=False)
+    elif st.session_state.language=="english":
+        st.subheader("Mixed double", anchor=False)
+else:
+    st.session_state.language="english"
     st.subheader("Mixed double", anchor=False)
 settings= c.execute("SELECT id, group_number, swiss_match_number FROM settings WHERE class =?",('MX',)).fetchall()
 if st.session_state.admin and not st.session_state.input_mode:

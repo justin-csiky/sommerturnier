@@ -81,14 +81,15 @@ def initialize_database() -> None:
                     total_wpoints INTEGER DEFAULT 0,
                     total_lpoints INTEGER DEFAULT 0,
                     class TEXT,
-                    team_group TEXT DEFAULT A,
+                    team_group TEXT DEFAULT NONE,
                     group_placement INTEGER DEFAULT 0,
                     quaters_nr_winner INTEGER DEFAULT 0,
                     semis_nr_winner INTEGER DEFAULT 0,
                     third_place INTEGER DEFAULT 0,
                     semis_nr_loser INTEGER DEFAULT 0,
                     finals_winner INTEGER DEFAULT 0,
-                    swiss_byes INTEGER DEFAULT 0
+                    swiss_byes INTEGER DEFAULT 0,
+                    quaters_nr_contender INTEGER DEFAULT 0
                 )
                 """
             )
