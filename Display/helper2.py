@@ -3,8 +3,9 @@ from playwright.sync_api import sync_playwright
 import time
 
 websites = [
-    "http://localhost:8501/Matches?view=display",
-    "http://localhost:8501/Level_1_und_2_Turnier?view=display"
+    "https://xmasusp.streamlit.app/Matches?view=display",
+    "https://xmasusp.streamlit.app/Level_1_und_2_Turnier?view=display"
+    
 ]
 
 DURATION = 30
@@ -33,32 +34,59 @@ SCROLL_JS = """
     };
 }
 """
-def smooth_scroll(page, direction, duration=10000):
-    page.evaluate("""
-        ({direction, duration}) => {
+def get_app_frame(page):
+    for frame in page.frames:
+        if "/~/" in frame.url:
+            return frame
+
+    raise Exception("Streamlit-App-Frame nicht gefunden")
+
+
+def smooth_scroll(page, direction="down", duration=10000):
+
+    frame = get_app_frame(page)
+
+    frame.evaluate("""
+        ({ direction, duration }) => {
+
+            const elements = [...document.querySelectorAll('*')];
+
+            const candidates = elements.filter(el => {
+                const style = getComputedStyle(el);
+
+                return el.clientHeight > 0 &&
+                       el.scrollHeight > el.clientHeight + 10 &&
+                       ['auto', 'scroll'].includes(style.overflowY);
+            });
+
+            candidates.sort(
+                (a, b) => b.scrollHeight - a.scrollHeight
+            );
+
+            const el = candidates[0] || document.scrollingElement;
+
+            const start = el.scrollTop;
+            const maxScroll = el.scrollHeight - el.clientHeight;
+
+            const target = direction === "down" ? maxScroll : 0;
+
+            const startTime = performance.now();
+
             return new Promise(resolve => {
-                const el = document.querySelector(
-                    'section[data-testid="stMain"]'
-                ) || document.scrollingElement;
-
-                const start = el.scrollTop;
-                const target = direction === 'down'
-                    ? el.scrollHeight - el.clientHeight
-                    : 0;
-
-                const distance = target - start;
-                const startTime = performance.now();
 
                 function animate(now) {
+
                     const progress = Math.min(
-                        (now - startTime) / duration, 1
+                        (now - startTime) / duration,
+                        1
                     );
 
-                    const eased = progress < 0.5
-                        ? 2 * progress * progress
-                        : 1 - Math.pow(-2 * progress + 2, 2) / 2;
+                    // Ease-in-out
+                    const eased = 0.5 - 0.5 * Math.cos(
+                        Math.PI * progress
+                    );
 
-                    el.scrollTop = start + distance * eased;
+                    el.scrollTop = start + (target - start) * eased;
 
                     if (progress < 1) {
                         requestAnimationFrame(animate);
@@ -70,7 +98,47 @@ def smooth_scroll(page, direction, duration=10000):
                 requestAnimationFrame(animate);
             });
         }
-    """, {"direction": direction, "duration": duration})
+    """, {
+        "direction": direction,
+        "duration": duration
+    })
+def debug_scroll(page):
+    frame = get_app_frame(page)
+
+    return frame.evaluate("""
+        () => [...document.querySelectorAll('a, button')].map(el => ({
+            tag: el.tagName,
+            text: el.innerText,
+            title: el.title,
+            aria: el.getAttribute('aria-label'),
+            href: el.getAttribute('href'),
+            testid: el.getAttribute('data-testid')
+        }))
+    """)
+def inspect_page(page):
+    print("\n--- PAGE INFO ---")
+    print("URL:", page.url)
+    print("Titel:", page.title())
+
+    for i, frame in enumerate(page.frames):
+        print(f"\n--- FRAME {i} ---")
+        print("URL:", frame.url)
+
+        try:
+            print(frame.evaluate("""
+                () => ({
+                    windowHeight: window.innerHeight,
+                    windowWidth: window.innerWidth,
+                    bodyHeight: document.body.scrollHeight,
+                    bodyClient: document.body.clientHeight,
+                    documentHeight: document.documentElement.scrollHeight,
+                    documentClient: document.documentElement.clientHeight,
+                    scrollY: window.scrollY,
+                    bodyText: document.body.innerText.slice(0, 200)
+                })
+            """))
+        except Exception as e:
+            print("Fehler:", e)
 
 with sync_playwright() as p:
     browser = p.chromium.launch(
@@ -84,24 +152,19 @@ with sync_playwright() as p:
     try:
         while True:
             for url in websites:
-                page.goto(url, wait_until="domcontentloaded")
+                page.goto(url)
+                page.wait_for_load_state("networkidle")
                 page.wait_for_timeout(3000)
 
-                page_start = time.time()
-
-                # Einmal nach unten
+                print(debug_scroll(page))
+                # 15 Sekunden nach unten
                 smooth_scroll(page, "down", 15000)
-                page.wait_for_timeout(8000)
 
-                # Einmal nach oben
+                # 5 Sekunden warten
+                time.sleep(5)
+
+                # 15 Sekunden nach oben
                 smooth_scroll(page, "up", 15000)
-
-                # Auf insgesamt 30 Sekunden auffüllen
-                remaining = 30 - (time.time() - page_start)
-
-                if remaining > 0:
-                    time.sleep(remaining)
-
     except KeyboardInterrupt:
         print("Beendet.")
 

@@ -35,6 +35,14 @@ st.markdown("""
     }
 </style>
 """, unsafe_allow_html=True)
+st.markdown("""
+<style>
+    /* Fork- und Source-Buttons ausblenden */
+    [data-testid="stBaseButton-header"] {
+        display: none !important;
+    }
+</style>
+""", unsafe_allow_html=True)
 conn = get_connection()
 c = conn.cursor()
 st.markdown("""
