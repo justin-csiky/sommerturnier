@@ -3,7 +3,6 @@
 The database file lives next to Home.py by default. Set TOURNEY_DB_PATH to
 override the location (useful for local testing and deployment).
 """
-from functools import lru_cache
 import os
 import sqlite3
 from pathlib import Path

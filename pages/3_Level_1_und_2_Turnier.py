@@ -1,7 +1,6 @@
 import streamlit as st
 import random
 import networkx as nx
-from functools import lru_cache
 from database import get_connection
 from database import save_opponents
 from database import have_played
