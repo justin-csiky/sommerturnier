@@ -39,7 +39,7 @@ st.markdown("""
         }
     </style>
 """, unsafe_allow_html=True)
-st.set_page_config(page_title="Sommerturnier",initial_sidebar_state="expanded",layout="wide",page_icon=":badminton:")
+st.set_page_config(page_title="Weihnachtsturnier",initial_sidebar_state="collapsed",layout="wide",page_icon=":badminton:")
 def parse_to_int(v):
     try:
         return int(v)

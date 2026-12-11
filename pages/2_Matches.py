@@ -54,6 +54,7 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 # --- HELPERS ---
+st.set_page_config(page_title="Weihnachtsturnier",initial_sidebar_state="collapsed",layout="wide",page_icon=":badminton:")
 def parse_score(v):
     try:
         return int(v)
