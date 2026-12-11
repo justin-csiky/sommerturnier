@@ -176,12 +176,12 @@ if st.session_state.language=="german":
     st.subheader("Mixed Doppel", anchor=False)
 elif st.session_state.language=="english":
     st.subheader("Mixed double", anchor=False)
-settings= c.execute("SELECT id, group_number FROM settings WHERE class =?",('MX',)).fetchall()
+settings= c.execute("SELECT id, group_number, swiss_match_number FROM settings WHERE class =?",('MX',)).fetchall()
 if st.session_state.admin and not st.session_state.input_mode:
     if st.session_state.language=="german":
-        tab1,tab2=st.tabs(["Gruppenphase","Einstellungen"])
+        tab1,tab2,tab3=st.tabs(["Gruppenphase","Einstellungen","Spielliste"])
     elif st.session_state.language=="english":
-        tab1,tab2=st.tabs(["Group stage","Settings"])
+        tab1,tab2,tab3=st.tabs(["Group stage","Settings","Match list"])
     with tab1:
         with st.container(horizontal=True):
             st.space("stretch")
@@ -210,17 +210,19 @@ if st.session_state.admin and not st.session_state.input_mode:
                         st.space("stretch")
             st.space("stretch")
     with tab2:
-        if settings[0][1]==4:
-            if st.checkbox("5er Gruppen"):         
-                c.execute("UPDATE settings SET group_number=3 WHERE class=?",('MX',))
+        with st.form("add_match", clear_on_submit=True, border=False):
+            st.markdown(f"Current swiss match number is {settings[0][2]}")
+            with st.container(horizontal=True,border=False, vertical_alignment="center",key="first"):
+                input = st.text_input("Match number", type="default",label_visibility="collapsed",width=100)
+                submit = st.form_submit_button(":material/Add_Circle:\u00A0\u00A0Update",width=100)
+            if submit:                               
+                c.execute("UPDATE settings SET swiss_match_number=? WHERE class=?",(input,'MX'))
                 conn.commit()
                 st.rerun()
-        if settings[0][1]==3:
-            if st.checkbox("4er Gruppen"):         
-                c.execute("UPDATE settings SET group_number=4 WHERE class=?",('MX',))
-                c.execute("UPDATE settings SET which_third_is_missing=0 WHERE class=?",('MX',))
-                conn.commit()
-                st.rerun()
+
+
+
+
 else:
     if st.session_state.language=="german":
         tab1= st.tabs(["Gruppenphase"])

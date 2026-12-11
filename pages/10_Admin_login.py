@@ -32,7 +32,7 @@ c = conn.cursor()
 def get_team_name(team_id):
     res = c.execute("SELECT name FROM teams WHERE id=?", (team_id,)).fetchone()
     return res[0] if res else "Unknown"
-state_change = "sommerturnier2706"
+state_change = "xmas26"
 if "admin" not in st.session_state:
     st.session_state.admin = False
 if "selected_match" not in st.session_state:
@@ -86,11 +86,11 @@ with st.container(horizontal=True):
 if st.session_state.admin:
     st.subheader(":green[Logged in]",anchor=False)
     if st.session_state.input_mode:
-        if st.checkbox("Input Modus aus"):
+        if st.checkbox("Input Modus aus",key="inputcheck"):
             st.session_state.input_mode = False
             st.rerun()
     else:
-        if st.checkbox("Input Modus an"):
+        if st.checkbox("Input Modus an",key="inputcheck"):
             st.session_state.input_mode = True
             st.rerun()
     st.divider()

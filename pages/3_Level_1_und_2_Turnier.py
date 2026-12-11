@@ -1,6 +1,14 @@
 import streamlit as st
+import random
+from functools import lru_cache
 from database import get_connection
+from database import save_opponent
+from database import have_played
+from database import set_swiss_stage
+from database import get_swiss_stage
+from database import get_team_name
 import pandas as pd
+st.set_page_config(page_title="Weihnachtsturnier",initial_sidebar_state="collapsed",layout="wide",page_icon=":badminton:")
 st.markdown("""
 <style>
     [data-testid="stMainMenu"] {display: none;}
@@ -29,7 +37,142 @@ st.markdown("""
 """, unsafe_allow_html=True)
 conn = get_connection()
 c = conn.cursor()
-st.set_page_config(page_title="Sommerturnier",initial_sidebar_state="expanded",layout="wide",page_icon=":badminton:")
+st.markdown("""
+    <style>
+        .block-container {
+            padding-top: 0rem;
+        }
+    </style>
+""", unsafe_allow_html=True)
+def swiss_pairings(teams, first_round=False):
+    if len(teams) < 2:
+        raise ValueError("Mindestens 2 Teams benötigt.")
+    # Runde 1: Zufällige Paarung
+    if first_round:
+        random.shuffle(teams)
+        pairings = [
+            (teams[i][0], teams[i + 1][0])
+            for i in range(0, len(teams) - 1, 2)
+        ]
+        bye = teams[-1][0] if len(teams) % 2 else None
+        return pairings, bye
+
+    # # Ungerade Anzahl: Freilos bestimmen
+    # bye = None
+
+    # if len(teams) % 2:
+    #     lowest_points = min(t["points"] for t in teams)
+
+    #     candidates = [
+    #         t for t in teams
+    #         if t["points"] == lowest_points
+    #     ]
+
+    #     min_byes = min(t["byes"] for t in candidates)
+
+    #     candidates = [
+    #         t for t in candidates
+    #         if t["byes"] == min_byes
+    #     ]
+
+    #     # Zufällige Reihenfolge bei gleichwertigen Kandidaten
+    #     random.shuffle(candidates)
+
+    #     bye = candidates[0]["id"]
+    #     teams.remove(candidates[0])
+
+    # # Nach Punkten sortieren
+    # teams.sort(key=lambda t: t["points"], reverse=True)
+
+    # n = len(teams)
+
+    # @lru_cache(maxsize=None)
+    # def solve(mask):
+
+    #     if mask == 0:
+    #         return (0, 0), ()
+
+    #     # Erstes noch nicht gepaartes Team
+    #     i = next(
+    #         i for i in range(n)
+    #         if mask & (1 << i)
+    #     )
+
+    #     team = teams[i]
+    #     remaining = mask & ~(1 << i)
+
+    #     best_cost = None
+    #     best_pairings = []
+
+    #     candidates = [
+    #         j for j in range(i + 1, n)
+    #         if remaining & (1 << j)
+    #         and teams[j]["id"] not in team["opponents"]
+    #     ]
+
+    #     # Gleiche Punktzahl zuerst ausprobieren
+    #     random.shuffle(candidates)
+    #     candidates.sort(
+    #         key=lambda j: abs(
+    #             team["points"] - teams[j]["points"]
+    #         )
+    #     )
+
+    #     for j in candidates:
+
+    #         opponent = teams[j]
+
+    #         new_mask = remaining & ~(1 << j)
+
+    #         result = solve(new_mask)
+
+    #         if result is None:
+    #             continue
+
+    #         sub_cost, sub_pairings = result
+
+    #         # Kosten der Paarung
+    #         cross_group = int(
+    #             team["points"] != opponent["points"]
+    #         )
+
+    #         point_difference = abs(
+    #             team["points"] - opponent["points"]
+    #         )
+
+    #         cost = (
+    #             sub_cost[0] + cross_group,
+    #             sub_cost[1] + point_difference
+    #         )
+
+    #         pairing = (
+    #             team["id"],
+    #             opponent["id"]
+    #         )
+
+    #         if best_cost is None or cost < best_cost:
+    #             best_cost = cost
+    #             best_pairings = [pairing + sub_pairings]
+
+    #         elif cost == best_cost:
+    #             best_pairings.append(pairing + sub_pairings)
+
+    #     if best_cost is None:
+    #         return None
+
+    #     # Bei gleichwertigen Lösungen zufällig wählen
+    #     return best_cost, random.choice(best_pairings)
+
+    # result = solve((1 << n) - 1)
+
+    # if result is None:
+    #     raise ValueError(
+    #         "Keine gültige Swiss-Auslosung ohne Wiederholungen möglich."
+    #     )
+
+    # _, pairings = result
+
+    # return list(pairings), bye
 def parse_to_int(v):
     try:
         return int(v)
@@ -539,6 +682,7 @@ def draw_tree(klasse, number_groups):
                 </div>
             </div>
             """, unsafe_allow_html=True)
+view=st.query_params.get("view")
 if "admin" not in st.session_state:
     st.session_state.admin = False
 if "selected_match" not in st.session_state:
@@ -550,26 +694,30 @@ if "input_mode" not in st.session_state:
 #------------------
 #Top Bar
 #------------------
-with st.container(horizontal=True):
-    if st.button("🇩🇪"):
-        st.session_state.language="german"
-        st.rerun()
-    if st.button("🇬🇧"):
-        st.session_state.language="english"
-        st.rerun()
-    st.space("stretch")
-    if st.button(":material/refresh: Reload",width=100):
-        st.rerun()
-if st.session_state.language== "german":
-    st.subheader("Level 1 und 2 Turnier", anchor=False)
-if st.session_state.language== "english":
-    st.subheader("Level 1 and 2 tourney", anchor=False)
-settings= c.execute("SELECT id, group_number FROM settings WHERE class =?",('LVL1/2',)).fetchall()
-if st.session_state.admin and not st.session_state.input_mode:
+if view != "display":
+    with st.container(horizontal=True):
+        if st.button("🇩🇪"):
+            st.session_state.language="german"
+            st.rerun()
+        if st.button("🇬🇧"):
+            st.session_state.language="english"
+            st.rerun()
+        st.space("stretch")
+        if st.button(":material/refresh: Reload",width=100):
+            st.rerun()
     if st.session_state.language== "german":
-        tab1,tab2,tab3=st.tabs(["Gruppenphase", "K/O-Phase","Einstellungen"])
+        st.subheader("Level 1 und 2 Turnier", anchor=False)
     if st.session_state.language== "english":
-        tab1,tab2,tab3=st.tabs(["Group stage", "K/O phase","Setting"])
+        st.subheader("Level 1 and 2 tourney", anchor=False)
+else:
+    st.session_state.language="english"
+    st.header("Level 1 and 2 tourney", anchor=False)
+settings= c.execute("SELECT id, group_number FROM settings WHERE class =?",('LVL1/2',)).fetchall()
+if st.session_state.admin and not st.session_state.input_mode and (view!="display"):
+    if st.session_state.language== "german":
+        tab1,tab2,tab3=st.tabs(["Swiss Phase", "K/O-Phase","Einstellungen"])
+    if st.session_state.language== "english":
+        tab1,tab2,tab3=st.tabs(["Swiss stage", "K/O phase","Setting"])
     with tab1:
         with st.container(horizontal=True):
             st.space("stretch")
@@ -597,93 +745,166 @@ if st.session_state.admin and not st.session_state.input_mode:
                                 finish_group('A')
                         st.space("stretch")
                 st.space("xxsmall")
-                if st.session_state.language== "german":
-                    grB = st.expander("Gruppe B", on_change="rerun",key="ad_gruppeB",expanded=True)
-                if st.session_state.language== "english":
-                    grB = st.expander("Group B", on_change="rerun",key="ad_gruppeB",expanded=True)
-                with grB:
-                    raw = c.execute("""
-                    SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
-                    FROM teams WHERE class LIKE '%LVL1/2%'
-                    ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
-                    """).fetchall()
-                    print_table_alt(raw,'B')
-                    st.space("xsmall")
-                    with st.container(horizontal=True):
-                        st.space("stretch")
-                        if c.execute("SELECT id, class FROM groups WHERE is_done=0 and class='LVL1/2' and group_name='B'").fetchone():
-                            if st.button(":red[Gruppe beenden]",width=200,key="ad_bt_gruppeB"):
-                                finish_group('B')
-                        else:
-                            if st.button(":red[Platzierung neu eintragen]",width=200,key="ad_bt2_gruppeB"):
-                                finish_group('B')  
-                        st.space("stretch")
-                st.space("xxsmall")
-                if st.session_state.language== "german":
-                    grC = st.expander("Gruppe C", on_change="rerun",key="ad_gruppeC",expanded=True)
-                if st.session_state.language== "english":
-                    grC = st.expander("Group C", on_change="rerun",key="ad_gruppeC",expanded=True)
-                with grC:
-                    raw = c.execute("""
-                    SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
-                    FROM teams WHERE class LIKE '%LVL1/2%'
-                    ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
-                    """).fetchall()
-                    print_table_alt(raw,'C')
-                    st.space("xsmall")
-                    with st.container(horizontal=True):
-                        st.space("stretch")
-                        if c.execute("SELECT id, class FROM groups WHERE is_done=0 and class='LVL1/2' and group_name='C'").fetchone():
-                            if st.button(":red[Gruppe beenden]",width=200,key="ad_bt_gruppeC"):
-                                finish_group('C')
-                        else:
-                            if st.button(":red[Platzierung neu eintragen]",width=200,key="ad_bt2_gruppeC"):
-                                finish_group('C')
-                        st.space("stretch")
-                st.space("xxsmall")
-                if settings[0][1]==4:
-                    if st.session_state.language== "german":
-                        grD = st.expander("Gruppe D", on_change="rerun",key="ad_gruppeD",expanded=True)
-                    if st.session_state.language== "english":
-                        grD = st.expander("Group D", on_change="rerun",key="ad_gruppeD",expanded=True)
-                    with grD:
-                        raw = c.execute("""
-                        SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
-                        FROM teams WHERE class LIKE '%LVL1/2%'
-                        ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
-                        """).fetchall()
-                        print_table_alt(raw,'D')
-                        st.space("xsmall")
-                        with st.container(horizontal=True):
-                            st.space("stretch")
-                            if c.execute("SELECT id, class FROM groups WHERE is_done=0 and class='LVL1/2' and group_name='D'").fetchone():
-                                if st.button(":red[Gruppe beenden]",width=200,key="ad_bt_gruppeD"):
-                                    finish_group('D')
-                            else:
-                                if st.button(":red[Platzierung neu eintragen]",width=200,key="ad_bt2_gruppeD"):
-                                    finish_group('D')    
-                            st.space("stretch")
+                # if st.session_state.language== "german":
+                #     grB = st.expander("Gruppe B", on_change="rerun",key="ad_gruppeB",expanded=True)
+                # if st.session_state.language== "english":
+                #     grB = st.expander("Group B", on_change="rerun",key="ad_gruppeB",expanded=True)
+                # with grB:
+                #     raw = c.execute("""
+                #     SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
+                #     FROM teams WHERE class LIKE '%LVL1/2%'
+                #     ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
+                #     """).fetchall()
+                #     print_table_alt(raw,'B')
+                #     st.space("xsmall")
+                #     with st.container(horizontal=True):
+                #         st.space("stretch")
+                #         if c.execute("SELECT id, class FROM groups WHERE is_done=0 and class='LVL1/2' and group_name='B'").fetchone():
+                #             if st.button(":red[Gruppe beenden]",width=200,key="ad_bt_gruppeB"):
+                #                 finish_group('B')
+                #         else:
+                #             if st.button(":red[Platzierung neu eintragen]",width=200,key="ad_bt2_gruppeB"):
+                #                 finish_group('B')  
+                #         st.space("stretch")
+                # st.space("xxsmall")
+                # if st.session_state.language== "german":
+                #     grC = st.expander("Gruppe C", on_change="rerun",key="ad_gruppeC",expanded=True)
+                # if st.session_state.language== "english":
+                #     grC = st.expander("Group C", on_change="rerun",key="ad_gruppeC",expanded=True)
+                # with grC:
+                #     raw = c.execute("""
+                #     SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
+                #     FROM teams WHERE class LIKE '%LVL1/2%'
+                #     ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
+                #     """).fetchall()
+                #     print_table_alt(raw,'C')
+                #     st.space("xsmall")
+                #     with st.container(horizontal=True):
+                #         st.space("stretch")
+                #         if c.execute("SELECT id, class FROM groups WHERE is_done=0 and class='LVL1/2' and group_name='C'").fetchone():
+                #             if st.button(":red[Gruppe beenden]",width=200,key="ad_bt_gruppeC"):
+                #                 finish_group('C')
+                #         else:
+                #             if st.button(":red[Platzierung neu eintragen]",width=200,key="ad_bt2_gruppeC"):
+                #                 finish_group('C')
+                #         st.space("stretch")
+                # st.space("xxsmall")
+                # if settings[0][1]==4:
+                #     if st.session_state.language== "german":
+                #         grD = st.expander("Gruppe D", on_change="rerun",key="ad_gruppeD",expanded=True)
+                #     if st.session_state.language== "english":
+                #         grD = st.expander("Group D", on_change="rerun",key="ad_gruppeD",expanded=True)
+                #     with grD:
+                #         raw = c.execute("""
+                #         SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
+                #         FROM teams WHERE class LIKE '%LVL1/2%'
+                #         ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
+                #         """).fetchall()
+                #         print_table_alt(raw,'D')
+                #         st.space("xsmall")
+                #         with st.container(horizontal=True):
+                #             st.space("stretch")
+                #             if c.execute("SELECT id, class FROM groups WHERE is_done=0 and class='LVL1/2' and group_name='D'").fetchone():
+                #                 if st.button(":red[Gruppe beenden]",width=200,key="ad_bt_gruppeD"):
+                #                     finish_group('D')
+                #             else:
+                #                 if st.button(":red[Platzierung neu eintragen]",width=200,key="ad_bt2_gruppeD"):
+                #                     finish_group('D')    
+                #             st.space("stretch")
             st.space("stretch")
     with tab2:
         with st.container(horizontal=True):
             draw_tree('LVL1/2',settings[0][1])
     with tab3:
-        if settings[0][1]==4:
-            if st.checkbox("5er Gruppen"):         
-                c.execute("UPDATE settings SET group_number=3 WHERE class=?",('LVL1/2',))
+        klasse = "LVL1/2"
+        st.subheader(":material/Add_2: Add Team", anchor=False)
+        with st.form("add_team", clear_on_submit=True,border=False):
+            with st.container(horizontal=True):
+                name = st.text_input("Team Name",width=200,label_visibility="collapsed",placeholder="Team Name")
+                st.space("stretch")
+                submit = st.form_submit_button(":material/Add_Circle:\u00A0\u00A0Add",width=100)
+            if submit:
+                if not name:
+                    st.error("Enter name")
+                else:
+                    exists = c.execute("SELECT id FROM teams WHERE name=?", (name,)).fetchone()
+                    if exists:
+                        st.error("Team exists")
+                    else:
+                        c.execute("""
+                            INSERT INTO teams (name, wins, loses, wsets, lsets, class, team_group, quaters_nr_winner, semis_nr_winner, finals_winner)
+                            VALUES (?,0,0,0,0,?,?,0,0,0)
+                        """, (name,klasse,"A"))
+                        conn.commit()
+                        groupcheck = c.execute("SELECT group_name FROM groups WHERE class=?", (klasse,)).fetchall()
+                        checkbit=False
+                        for names in groupcheck:
+                            if names[0]=="A":
+                                checkbit=True
+                        if not checkbit:
+                            c.execute("""
+                                INSERT INTO groups (class, group_name, is_done)
+                                VALUES (?,?,?)
+                            """, (klasse,"A",0))
+                            conn.commit()
+                        st.rerun()
+        st.divider()
+        swiss_round= get_swiss_stage(c,klasse)
+        first_round=True
+        if swiss_round[0]!=0:
+            first_round=False
+        with st.form("swiss_edit", width=700):
+            with st.container(horizontal=True):
+                st.space("stretch")
+                st.markdown(
+                    """
+                    <div style="padding-top: 7px;">
+                        Court:
+                    </div>
+                    """,
+                    unsafe_allow_html=True
+                )
+                new=st.text_input("round number", width=50, label_visibility="collapsed",value=swiss_round)
+                st.space("stretch")
+            with st.container(horizontal=True):
+                st.space("stretch")
+                if st.form_submit_button("Update",width=100,key="sub_btn_court"):
+                    c.execute("UPDATE settings SET swiss_match_number=? WHERE class=?",(new,klasse))
+                    conn.commit()
+                st.space("stretch")
+        st.space("stretch")
+        pairs=None
+        if c.execute("SELECT 1 FROM rounds WHERE round_number=? AND class=? AND is_done=?",(swiss_round[0], klasse,1)).fetchone() is not None or swiss_round[0]==0:
+            if st.button("Generate matches",key="match_gen",width=200):
+                teams = c.execute("SELECT id FROM teams WHERE class=?",(klasse,)).fetchall()
+                pairs = swiss_pairings(teams,first_round)
+                for i in pairs[0]:
+                    st.markdown(f"({get_team_name(c,i[0])};{get_team_name(c,i[1])})")
+                if pairs[1]!=None:
+                    st.markdown(f"Freilos: {get_team_name(c,pairs[1])}")
+                c.execute("""
+                    INSERT INTO rounds (round_number, bye_team_id, class)
+                    VALUES (?, ?, ?)
+                """, (swiss_round[0]+1,pairs[1], klasse))
+                conn.commit()
+                for i in pairs[0]:                             
+                    c.execute("""
+                        INSERT INTO matches (player1_id, player2_id, court, is_visible, match_class, stage, round_id)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """, (i[0], i[1], 0,0 ,klasse, "swiss",swiss_round[0]+1))
+                    conn.commit()
+                c.execute("UPDATE settings SET swiss_match_number=? WHERE class=?",(swiss_round[0]+1,klasse))
                 conn.commit()
                 st.rerun()
-        if settings[0][1]==3:
-            if st.checkbox("4er Gruppen"):         
-                c.execute("UPDATE settings SET group_number=4 WHERE class=?",('LVL1/2',))
-                c.execute("UPDATE settings SET which_third_is_missing=0 WHERE class=?",('LVL1/2',))
-                conn.commit()
-                st.rerun()
-else:
+        a = c.execute("SELECT player1_id, player2_id, court, is_visible, match_class, stage, round_id FROM matches WHERE match_class=?",(klasse,)).fetchall()
+        for i in a:
+            print(i)            
+            
+elif view!="display":
     if st.session_state.language== "german":
-        tab1, tab2 = st.tabs(["Gruppenphase", "K/O-Phase"])
+        tab1, tab2 = st.tabs(["Swissphase", "K/O-Phase"])
     if st.session_state.language== "english":
-        tab1, tab2 = st.tabs(["Group stage", "K/O phase"])
+        tab1, tab2 = st.tabs(["Swiss stage", "K/O phase"])
     with tab1:
         with st.container(horizontal=True):
             st.space("stretch")
@@ -741,3 +962,45 @@ else:
     with tab2:
         with st.container(horizontal=True):
             draw_tree('LVL1/2',settings[0][1])
+else:
+    with st.container(horizontal=True):
+                st.space("stretch")
+                with st.container(width=600):
+                    st.space("small")
+                    grA = st.expander("Group A", on_change="rerun",key="ad_gruppeA",expanded=True)
+                    with grA:
+                        raw = c.execute("""
+                        SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
+                        FROM teams WHERE class LIKE '%LVL1/2%'
+                        ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
+                        """).fetchall()
+                        print_table_alt(raw,'A')
+                    st.space("xxsmall")
+                    grB = st.expander("Group B", on_change="rerun",key="ad_gruppeB",expanded=True)
+                    with grB:
+                        raw = c.execute("""
+                        SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
+                        FROM teams WHERE class LIKE '%LVL1/2%'
+                        ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
+                        """).fetchall()
+                        print_table_alt(raw,'B')
+                    st.space("xxsmall")
+                    grC = st.expander("Group C", on_change="rerun",key="ad_gruppeC",expanded=True)
+                    with grC:
+                        raw = c.execute("""
+                        SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
+                        FROM teams WHERE class LIKE '%LVL1/2%'
+                        ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
+                        """).fetchall()
+                        print_table_alt(raw,'C')
+                    st.space("xxsmall")
+                    if settings[0][1]==4:
+                        grD = st.expander("Group D", on_change="rerun",key="ad_gruppeD",expanded=True)
+                        with grD:
+                            raw = c.execute("""
+                            SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
+                            FROM teams WHERE class LIKE '%LVL1/2%'
+                            ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
+                            """).fetchall()
+                            print_table_alt(raw,'D')
+                st.space("stretch")

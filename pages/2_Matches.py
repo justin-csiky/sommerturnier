@@ -1,6 +1,7 @@
 import streamlit as st
 from database import get_connection
 from datetime import datetime
+from database import get_swiss_stage
 if "admin" not in st.session_state:
     st.session_state.admin = False
 if "selected_match" not in st.session_state:
@@ -43,7 +44,7 @@ def parse_score(v):
         return int(v)
     except:
         return 0
-    
+view=st.query_params.get("view")    
 def display_value(x):
     return "" if x is None else str(x)
 
@@ -254,20 +255,23 @@ FROM matches
 #------------------
 #Top Bar
 #------------------
-with st.container(horizontal=True):
-    if st.button("🇩🇪"):
-        st.session_state.language="german"
-        st.rerun()
-    if st.button("🇬🇧"):
-        st.session_state.language="english"
-        st.rerun()
-    st.space("stretch")
-    if not st.session_state.selected_match is None:
-        if st.button(":material/undo: Back",width=100):
-            st.session_state.selected_match = None
+if view !="display":
+    with st.container(horizontal=True):
+        if st.button("🇩🇪"):
+            st.session_state.language="german"
             st.rerun()
-    if st.button(":material/refresh: Reload",width=100):
-        st.rerun()
+        if st.button("🇬🇧"):
+            st.session_state.language="english"
+            st.rerun()
+        st.space("stretch")
+        if not st.session_state.selected_match is None:
+            if st.button(":material/undo: Back",width=100):
+                st.session_state.selected_match = None
+                st.rerun()
+        if st.button(":material/refresh: Reload",width=100):
+            st.rerun()
+else:
+    st.session_state.language="english"
 #------------------
 #Spielliste
 #------------------
@@ -404,7 +408,7 @@ else:
     """, (mid,)).fetchone()
     (_, p1, p2, court,
      s1p1, s1p2, s2p1, s2p2, s3p1, s3p2,
-     last_updated, _, is_visible, klasse, stage_name) = m
+     last_updated, _, is_visible, klasse, stage_name,_,_) = m
     already_filled=False
     prev_s1p1=0
     prev_s1p2=0
@@ -424,6 +428,30 @@ else:
     name2 = get_team_name(p2)
     st.subheader(f"***{name1}*** vs ***{name2}***",anchor=False)
     is_locked = last_updated is not None and not st.session_state.admin
+    if st.session_state.admin:
+        with st.container(horizontal=True):
+            st.space("stretch")
+            with st.form("court_edit", width=700):
+                with st.container(horizontal=True):
+                    st.space("stretch")
+                    st.markdown(
+                        """
+                        <div style="padding-top: 7px;">
+                            Court:
+                        </div>
+                        """,
+                        unsafe_allow_html=True
+                    )
+                    new=st.text_input("Court number", width=50, label_visibility="collapsed",value=court)
+                    st.space("stretch")
+                with st.container(horizontal=True):
+                    st.space("stretch")
+                    if st.form_submit_button("Update", disabled=is_locked,width=100,key="sub_btn_court"):
+                        c.execute("UPDATE matches SET court=? WHERE id=?",(new,mid))
+                        conn.commit()
+                        st.rerun()
+                    st.space("stretch")
+            st.space("stretch")
     with st.container(horizontal=True):
         st.space("stretch")
         with st.form("result_form", width=700):
@@ -443,7 +471,14 @@ else:
                             "Set1 Team1",width=50,label_visibility="collapsed",
                             value=str(s1p1) if s1p1 is not None else ""
                         ))
-                        st.markdown(":",text_alignment="center")
+                        st.markdown(
+                            """
+                            <div style="padding-top: 7px;">
+                                :
+                            </div>
+                            """,
+                            unsafe_allow_html=True,text_alignment="center"
+                        )
                         s1b = parse_score(st.text_input(
                             "Set1 Team2",width=50,label_visibility="collapsed",
                             value=str(s1p2) if s1p2 is not None else ""
@@ -464,7 +499,14 @@ else:
                             "Set2 Team1",width=50,label_visibility="collapsed",
                             value=str(s2p1) if s2p1 is not None else ""
                         ))
-                        st.markdown(":",text_alignment="center")
+                        st.markdown(
+                            """
+                            <div style="padding-top: 7px;">
+                                :
+                            </div>
+                            """,
+                            unsafe_allow_html=True,text_alignment="center"
+                        )
                         s2b = parse_score(st.text_input(
                             "Set2 Team2",width=50,label_visibility="collapsed",
                             value=str(s2p2) if s2p2 is not None else ""
@@ -485,7 +527,14 @@ else:
                             "Set3 Team1",width=50,label_visibility="collapsed",
                             value=str(s3p1) if s3p1 is not None else ""
                         )
-                        st.markdown(":",text_alignment="center")
+                        st.markdown(
+                            """
+                            <div style="padding-top: 7px;">
+                                :
+                            </div>
+                            """,
+                            unsafe_allow_html=True,text_alignment="center"
+                        )
                         s3b_raw = st.text_input(
                             "Set3 Team2",width=50,label_visibility="collapsed",
                             value=str(s3p2) if s3p2 is not None else ""
@@ -512,8 +561,18 @@ else:
             else:
                 s3a_val = s3a
                 s3b_val = s3b
-            c.execute("UPDATE matches SET s1_p1=?, s1_p2=?, s2_p1=?, s2_p2=?, s3_p1=?, s3_p2=? WHERE id=?", (s1a, s1b, s2a, s2b, s3a_val, s3b_val, mid))
+            c.execute("UPDATE matches SET s1_p1=?, s1_p2=?, s2_p1=?, s2_p2=?, s3_p1=?, s3_p2=?, is_done=? WHERE id=?", (s1a, s1b, s2a, s2b, s3a_val, s3b_val,1, mid))
             conn.commit()
+            if klasse == "LVL1/2":
+                list_of_matches=c.execute("SELECT is_done FROM matches WHERE match_class=?",(klasse,))
+                is_group_done=True
+                for val in list_of_matches:
+                    if not val:
+                        is_group_done=False
+                if is_group_done:
+                        swiss_round= get_swiss_stage(c,klasse)
+                        c.execute("UPDATE rounds SET is_done=? WHERE class=? and round_number=?",(1,klasse,swiss_round[0]))
+                        conn.commit()
             winner_id = recompute_team_stats(mid, stage_name, prev_s1p1, prev_s1p2, prev_s2p1, prev_s2p2, prev_s3p1, prev_s3p2)
             settings= c.execute("SELECT id, group_number FROM settings WHERE class =?",(klasse,)).fetchall()
             if stage_name == 'Quaters':

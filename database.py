@@ -3,15 +3,13 @@
 The database file lives next to Home.py by default. Set TOURNEY_DB_PATH to
 override the location (useful for local testing and deployment).
 """
-from __future__ import annotations
-
+from functools import lru_cache
 import os
 import sqlite3
 from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parent
 DB_PATH = Path(os.environ.get("TOURNEY_DB_PATH", PROJECT_DIR / "data.db"))
-
 
 def get_connection() -> sqlite3.Connection:
     """Return a new SQLite connection configured for concurrent app sessions."""
@@ -20,7 +18,6 @@ def get_connection() -> sqlite3.Connection:
     connection.execute("PRAGMA busy_timeout = 10000")
     connection.execute("PRAGMA foreign_keys = ON")
     return connection
-
 
 def initialize_database() -> None:
     """Create the application's tables and insert missing default settings.
@@ -50,7 +47,20 @@ def initialize_database() -> None:
                     is_new INTEGER DEFAULT 0,
                     is_visible INTEGER DEFAULT 1,
                     match_class TEXT,
-                    stage TEXT
+                    stage TEXT,
+                    round_id INTEGER DEFAULT 0,
+                    is_done INTEGER DEFAULT 0
+                )
+                """
+            )
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS rounds (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    round_number INTEGER NOT NULL,
+                    is_done INTEGER DEFAULT 0,
+                    bye_team_id INTEGER,
+                    class TEXT
                 )
                 """
             )
@@ -72,7 +82,7 @@ def initialize_database() -> None:
                     total_wpoints INTEGER DEFAULT 0,
                     total_lpoints INTEGER DEFAULT 0,
                     class TEXT,
-                    team_group TEXT,
+                    team_group TEXT DEFAULT A,
                     group_placement INTEGER DEFAULT 0,
                     quaters_nr_winner INTEGER DEFAULT 0,
                     semis_nr_winner INTEGER DEFAULT 0,
@@ -94,11 +104,22 @@ def initialize_database() -> None:
             )
             connection.execute(
                 """
+                CREATE TABLE IF NOT EXISTS opponents (
+                    team_id INTEGER NOT NULL,
+                    opponent_id INTEGER NOT NULL,
+                    round_id INTEGER NOT NULL,
+                    PRIMARY KEY (team_id, opponent_id, round_id)
+                )
+                """
+            )
+            connection.execute(
+                """
                 CREATE TABLE IF NOT EXISTS settings (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     class TEXT,
                     group_number INTEGER DEFAULT 4,
-                    which_third_is_missing INTEGER DEFAULT 0
+                    which_third_is_missing INTEGER DEFAULT 0,
+                    swiss_match_number INTEGER DEFAULT 0
                 )
                 """
             )
@@ -119,3 +140,29 @@ def initialize_database() -> None:
                     )
     finally:
         connection.close()
+def get_team_name(cursor, team_id):
+    cursor.execute("SELECT name FROM teams WHERE id=?",(team_id,))
+    res=cursor.fetchone()
+    return res[0]
+def save_opponent(cursor, team1_id, team2_id, round_id):
+    cursor.execute("""
+        INSERT INTO opponents (team_id, opponent_id, round_id)
+        VALUES (?, ?, ?), (?, ?, ?)
+    """, (
+        team1_id, team2_id, round_id,
+        team2_id, team1_id, round_id
+    ))
+def set_swiss_stage(cursor, klasse, round):
+    cursor.execute("UPDATE settings SET swiss_match_number=? WHERE class=?",(round, klasse))
+def get_swiss_stage(cursor,klasse):
+    cursor.execute("SELECT swiss_match_number FROM settings WHERE class=?",(klasse,))
+    return cursor.fetchone()
+def have_played(cursor, team1_id, team2_id):
+    cursor.execute("""
+        SELECT 1
+        FROM opponents
+        WHERE team_id = ? AND opponent_id = ?
+        LIMIT 1
+    """, (team1_id, team2_id))
+
+    return cursor.fetchone() is not None

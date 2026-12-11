@@ -54,11 +54,7 @@ st.markdown(
     """,
     unsafe_allow_html=True
 )
-
-st.set_page_config(page_title="Sommerturnier",initial_sidebar_state="expanded",layout="wide",page_icon=":badminton:")
-home=st.Page("./Home.py",title="Home",icon=":material/dashboard:")
-admin=st.Page("./pages/10_Admin_login.py",title="Admin",icon=":material/admin_panel_settings:")
-
+st.set_page_config(page_title="Weihnachtsturnier",initial_sidebar_state="expanded",layout="wide",page_icon=":badminton:")
 # --- DATABASE SETUP ---
 initialize_database()
 
@@ -126,13 +122,13 @@ with st.container(border=True,width=1000):
                                 <div style="line-height:.5;">
                                     <br></br>
                                 </div>
-                                In the <span style="color:#1c83e1;">Level 1<span>&#x2f;</span>2</span> and <span style="color:#1c83e1;">Men's doubles</span>, we play a group stage with four groups. 
-                                The top two team from each group advance to the quaterfinals. For <span style="color:#1c83e1;">mixed doubles</span>, we play every game, due to the few teams. The <span style="color:#1c83e1;">women's doubles</span> play together with the men's doubles, but get placed separately.
+                                In the <span style="color:#1c83e1;">Level 1<span>&#x2f;</span>2 tourney</span> we play a four round swiss stage. The top eigth teams qualify for quater finals. For <span style="color:#1c83e1;">mixed doubles</span>, we play every game, due to the few teams. In the <span style="color:#1c83e1;">men's doubles</span>, we play a group stage with two groups. 
+                                The top four team from each group advance to the quaterfinals. The <span style="color:#1c83e1;">women's doubles</span> play together with the men's doubles, but get placed separately.
                                 <div style="line-height:.5;">
                                     <br></br>
                                 </div>
                                 All matches are played as best<span>&ndash;</span>of<span>&ndash;</span>three sets. 
-                                Due to the temperatures, we will play <span style="color:#1c83e1;">sets to 15</span> with an overtime period up to a <span style="color:#1c83e1;">maximum of 17</span> points.
+                                As preparation for the new counting system as well as time reasons, we will play <span style="color:#1c83e1;">sets to 15</span> with an overtime period up to a <span style="color:#1c83e1;">maximum of 21</span> points.
                             </div>
                             <div style="line-height:1;">
                                 <br></br>
@@ -148,19 +144,19 @@ with st.container(border=True,width=1000):
                                 <br></br>
                             </div>
                             <div>
-                                09:00<span>&ensp;&ensp;&ensp;&ensp;&ensp;&ensp;&ensp;&ensp;&ensp;&nbsp&nbsp&nbsp</span>Welcome words                       
+                                10:00<span>&ensp;&ensp;&ensp;&ensp;&ensp;&ensp;&ensp;&ensp;&ensp;&nbsp&nbsp&nbsp</span>Welcome words                       
                             </div>
                             <div>
-                                09:00 <span>&ndash;</span> 14:00<span>&emsp;&emsp;</span>Level 1<span>&#x2f;</span>2 and mixed doubles                       
+                                10:15 <span>&ndash;</span> 16:00<span>&emsp;&emsp;</span>Level 1<span>&#x2f;</span>2 and mixed doubles                       
                             </div>
                             <div>
-                                14:00 <span>&ndash;</span> 14:30<span>&emsp;&emsp;</span>Victory ceremony (Level 1<span>&#x2f;</span>2 and mixed)                      
+                                16:00 <span>&ndash;</span> 16:30<span>&emsp;&emsp;</span>Victory ceremony (Level 1<span>&#x2f;</span>2 and mixed)                      
                             </div>
                             <div>
-                                14:30 <span>&ndash;</span> 18:00<span>&emsp;&emsp;</span>Men's and Women's doubles
+                                16:30 <span>&ndash;</span> 19:00<span>&emsp;&emsp;</span>Men's and Women's doubles
                             </div>
                             <div>
-                                18:00 <span>&ndash;</span> 18:15<span>&emsp;&emsp;</span>Victory ceremony (Men's and Women's doubles)
+                                19:00 <span>&ndash;</span> 19:30<span>&emsp;&emsp;</span>Victory ceremony (Men's and Women's doubles)
                             </div>
                             <div style="line-height:1;">
                                 <br></br>
@@ -200,17 +196,17 @@ with st.container(border=True,width=1000):
                                 </u>
                             </div>
                             <div>
-                                Bitte meldet euer Team <span style="color:#1c83e1;">bis 10 Minuten</span> vor Beginn der im Zeitplan angegeben Zeit bei der Turnierleitung an.
+                                Bitte meldet euer Team <span style="color:#1c83e1;">spätestens 10 Minuten</span> vor Beginn der im Zeitplan angegeben Zeit bei der Turnierleitung an.
                                 <div style="line-height:.5;">
                                     <br></br>
                                 </div>
-                                In den Klassen <span style="color:#1c83e1;">Level 1<span>&#x2f;</span>2</span> und <span style="color:#1c83e1;">Herrendoppel</span> spielen wir eine Gruppenphase mit vier Gruppen. 
-                                Die ersten beiden Teams jeder Gruppe ziehen ins Viertelfinale ein. In der Klasse <span style="color:#1c83e1;">Mixed</span> spielen wir aufgrund der wenigen Anmeldungen alle Spiele aus. Die <span style="color:#1c83e1;">Damendoppel</span> spielen mit den Herrendoppeln zusammen, werden aber separat gewertet.
+                                Für das <span style="color:#1c83e1;">Level 1<span>&#x2f;</span>2 Turnier</span> spielen wir vier Runden Swiss. Die besten acht Teams qualifizieren sich für die Viertelfinals. In der Klasse <span style="color:#1c83e1;">Mixed</span> spielen wir aufgrund der wenigen Anmeldungen alle Spiele aus. In der Klasse <span style="color:#1c83e1;">Herrendoppel</span> spielen wir eine Gruppenphase mit zwei Gruppen. 
+                                Die ersten vier Teams jeder Gruppe ziehen ins Viertelfinale ein. Die <span style="color:#1c83e1;">Damendoppel</span> spielen mit den Herrendoppeln zusammen, werden aber separat gewertet.
                                 <div style="line-height:.5;">
                                     <br></br>
                                 </div>
                                 Alle Spiele werden bis zwei Gewinnsätze gespielt. 
-                                Aufgrund der Temperaturen spielen wir die <span style="color:#1c83e1;">Sätze bis 15</span>, mit einer Verlängerung bis <span style="color:#1c83e1;">maximal 17</span> Punkten.
+                                Als Vorbereitung auf die neue Zählweise und aus Zeitgründen spielen wir <span style="color:#1c83e1;">Sätze bis 15</span>, mit einer Verlängerung bis <span style="color:#1c83e1;">maximal 21</span> Punkten.
                             </div>
                             <div style="line-height:1;">
                                 <br></br>
@@ -226,19 +222,19 @@ with st.container(border=True,width=1000):
                                 <br></br>
                             </div>
                             <div>
-                                09:00<span>&ensp;&ensp;&ensp;&ensp;&ensp;&ensp;&ensp;&ensp;&ensp;&nbsp&nbsp&nbsp</span>Begrüßung                       
+                                10:00<span>&ensp;&ensp;&ensp;&ensp;&ensp;&ensp;&ensp;&ensp;&ensp;&nbsp&nbsp&nbsp</span>Begrüßung                       
                             </div>
                             <div>
-                                09:00 <span>&ndash;</span> 14:00<span>&emsp;&emsp;</span>Level 1<span>&#x2f;</span>2 und Mixed                       
+                                10:15 <span>&ndash;</span> 16:00<span>&emsp;&emsp;</span>Level 1<span>&#x2f;</span>2 und Mixed                       
                             </div>
                             <div>
-                                14:00 <span>&ndash;</span> 14:30<span>&emsp;&emsp;</span>Siegerehrung (Level 1<span>&#x2f;</span>2 und Mixed)                      
+                                16:00 <span>&ndash;</span> 16:30<span>&emsp;&emsp;</span>Siegerehrung (Level 1<span>&#x2f;</span>2 und Mixed)                      
                             </div>
                             <div>
-                                14:30 <span>&ndash;</span> 18:00<span>&emsp;&emsp;</span>Herren<span>&#8211;</span> und Damendoppel
+                                16:30 <span>&ndash;</span> 19:00<span>&emsp;&emsp;</span>Herren<span>&#8211;</span> und Damendoppel
                             </div>
                             <div>
-                                18:00 <span>&ndash;</span> 18:15<span>&emsp;&emsp;</span>Siegerehrung (Herren<span>&#8211;</span> und Damendoppel)
+                                19:00 <span>&ndash;</span> 19:30<span>&emsp;&emsp;</span>Siegerehrung (Herren<span>&#8211;</span> und Damendoppel)
                             </div>
                             <div style="line-height:1;">
                                 <br></br>
