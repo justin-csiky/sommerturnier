@@ -88,7 +88,8 @@ def initialize_database() -> None:
                     semis_nr_winner INTEGER DEFAULT 0,
                     third_place INTEGER DEFAULT 0,
                     semis_nr_loser INTEGER DEFAULT 0,
-                    finals_winner INTEGER DEFAULT 0
+                    finals_winner INTEGER DEFAULT 0,
+                    swiss_byes INTEGER DEFAULT 0
                 )
                 """
             )
@@ -144,14 +145,6 @@ def get_team_name(cursor, team_id):
     cursor.execute("SELECT name FROM teams WHERE id=?",(team_id,))
     res=cursor.fetchone()
     return res[0]
-def save_opponent(cursor, team1_id, team2_id, round_id):
-    cursor.execute("""
-        INSERT INTO opponents (team_id, opponent_id, round_id)
-        VALUES (?, ?, ?), (?, ?, ?)
-    """, (
-        team1_id, team2_id, round_id,
-        team2_id, team1_id, round_id
-    ))
 def set_swiss_stage(cursor, klasse, round):
     cursor.execute("UPDATE settings SET swiss_match_number=? WHERE class=?",(round, klasse))
 def get_swiss_stage(cursor,klasse):
@@ -166,3 +159,22 @@ def have_played(cursor, team1_id, team2_id):
     """, (team1_id, team2_id))
 
     return cursor.fetchone() is not None
+def save_opponents(cursor, pairings, round_id, bye=None):
+
+    for team1, team2 in pairings:
+
+        cursor.execute("""
+            INSERT INTO opponents
+            (team_id, opponent_id, round_id)
+            VALUES (?, ?, ?), (?, ?, ?)
+        """, (
+            team1, team2, round_id,
+            team2, team1, round_id
+        ))
+
+    if bye is not None:
+        cursor.execute("""
+            UPDATE teams
+            SET swiss_byes = swiss_byes + 1
+            WHERE id = ?
+        """, (bye,))

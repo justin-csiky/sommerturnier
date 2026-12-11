@@ -131,8 +131,11 @@ if st.session_state.admin:
                 st.space("stretch")
         else:
             st.markdown(f"{len(db)} matching matches found.")
+            for i in db:
+                print(i)
+                print(get_team_name(i[1]))
             for match in db:
-                    mid, court, p1,p2,s1_p1, s1_p2, s2_p1, s2_p2, s3_p1, s3_p2, is_visible, match_class, stage = match
+                    mid, p1,p2,court,s1_p1, s1_p2, s2_p1, s2_p2, s3_p1, s3_p2, is_visible, match_class, stage = match
                     with st.form(f"match_edit_{mid}"):
                         with st.container(horizontal=True,border=False,key=f"cont_{mid}"):
                             st.space("xsmall")
@@ -188,6 +191,7 @@ if st.session_state.admin:
         gruppe = st.session_state.group
         name = st.session_state.team_name
         teams= None
+        print(len(c.execute("SELECT 1 FROM teams WHERE class=? and quaters_nr_winner>?",(klasse,0)).fetchall()))
         if [klasse, gruppe, name] == [None,None,None]:
             with st.container(horizontal=True):
                 teams=None
@@ -222,7 +226,7 @@ if st.session_state.admin:
         else:
             st.markdown(f"{len(teams)} matching teams found.")
             for t in teams:
-                tid, name, wins,loses,wsets,lsets,wpoints,lpoints,total_wins,total_loses,total_wsets,total_lsets,total_wpoints,total_lpoints,team_class,team_group,group_placement,quaters_nr_winner,semis_nr_winner,third_place,semis_nr_loser,finals_winner = t
+                tid, name, wins,loses,wsets,lsets,wpoints,lpoints,total_wins,total_loses,total_wsets,total_lsets,total_wpoints,total_lpoints,team_class,team_group,group_placement,quaters_nr_winner,semis_nr_winner,third_place,semis_nr_loser,finals_winner,_ = t
                 with st.form(f"team_edit_{tid}"):
                     with st.container(horizontal=True,border=False,key=f"cont1_{tid}"):
                         new_tid = st.text_input("ID",width=60,value=str(tid) if tid is not None else "",key=f"tid_{tid}")

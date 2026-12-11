@@ -63,6 +63,8 @@ def get_team_placement(team_id):
 # --- RECOMPUTE STATS ---
 def recompute_team_stats(mid, stage_name="Quaters", old_s1p1=0, old_s1p2=0, old_s2p1=0, old_s2p2=0, old_s3p1=0, old_s3p2=0):
     sets1 = sets2 = 0
+    old_s3p1=0 if old_s3p1 is None else old_s3p1
+    old_s3p2=0 if old_s3p2 is None else old_s3p2
     total_points_1 = old_s1p1 + old_s2p1 + old_s3p1
     total_points_2 = old_s1p2 + old_s2p2 + old_s3p2
     match = c.execute("SELECT player1_id, player2_id, s1_p1, s1_p2, s2_p1, s2_p2, s3_p1, s3_p2 FROM matches WHERE id=?", (mid,)).fetchone()
@@ -77,16 +79,16 @@ def recompute_team_stats(mid, stage_name="Quaters", old_s1p1=0, old_s1p2=0, old_
     if sets1 > sets2:
         c.execute("UPDATE teams SET total_wins=total_wins-1 WHERE id=?", (p1,))
         c.execute("UPDATE teams SET total_loses=total_loses-1 WHERE id=?", (p2,))
-        if stage_name == "Bracket":
+        if stage_name == "Bracket" or stage_name=="swiss":
             c.execute("UPDATE teams SET wins=wins-1 WHERE id=?", (p1,))
             c.execute("UPDATE teams SET loses=loses-1 WHERE id=?", (p2,))
     elif sets1 < sets2:
         c.execute("UPDATE teams SET total_wins=total_wins-1 WHERE id=?", (p2,))
         c.execute("UPDATE teams SET total_loses=total_loses-1 WHERE id=?", (p1,))
-        if stage_name == "Bracket":
+        if stage_name == "Bracket" or stage_name=="swiss":
             c.execute("UPDATE teams SET wins=wins-1 WHERE id=?", (p2,))
             c.execute("UPDATE teams SET loses=loses-1 WHERE id=?", (p1,))
-    if stage_name == "Bracket":
+    if stage_name == "Bracket" or stage_name=="swiss":
         c.execute("UPDATE teams SET wsets=wsets-? WHERE id=?", (sets1, p1))
         c.execute("UPDATE teams SET lsets=lsets-? WHERE id=?", (sets2, p1))
         c.execute("UPDATE teams SET wsets=wsets-? WHERE id=?", (sets2, p2))
@@ -119,18 +121,18 @@ def recompute_team_stats(mid, stage_name="Quaters", old_s1p1=0, old_s1p2=0, old_
     if sets1 > sets2:
         c.execute("UPDATE teams SET total_wins=total_wins+1 WHERE id=?", (p1,))
         c.execute("UPDATE teams SET total_loses=total_loses+1 WHERE id=?", (p2,))
-        if stage_name == "Bracket":
+        if stage_name == "Bracket" or stage_name=="swiss":
             c.execute("UPDATE teams SET wins=wins+1 WHERE id=?", (p1,))
             c.execute("UPDATE teams SET loses=loses+1 WHERE id=?", (p2,))
         winner=p1
     else:
         c.execute("UPDATE teams SET total_wins=total_wins+1 WHERE id=?", (p2,))
         c.execute("UPDATE teams SET total_loses=total_loses+1 WHERE id=?", (p1,))
-        if stage_name == "Bracket":
+        if stage_name == "Bracket" or stage_name=="swiss":
             c.execute("UPDATE teams SET wins=wins+1 WHERE id=?", (p2,))
             c.execute("UPDATE teams SET loses=loses+1 WHERE id=?", (p1,))
         winner=p2
-    if stage_name == "Bracket":
+    if stage_name == "Bracket" or stage_name=="swiss":
         c.execute("UPDATE teams SET wsets=wsets+? WHERE id=?", (sets1, p1))
         c.execute("UPDATE teams SET lsets=lsets+? WHERE id=?", (sets2, p1))
         c.execute("UPDATE teams SET wsets=wsets+? WHERE id=?", (sets2, p2))
@@ -563,21 +565,21 @@ else:
                 s3b_val = s3b
             c.execute("UPDATE matches SET s1_p1=?, s1_p2=?, s2_p1=?, s2_p2=?, s3_p1=?, s3_p2=?, is_done=? WHERE id=?", (s1a, s1b, s2a, s2b, s3a_val, s3b_val,1, mid))
             conn.commit()
-            if klasse == "LVL1/2":
-                list_of_matches=c.execute("SELECT is_done FROM matches WHERE match_class=?",(klasse,))
-                is_group_done=True
-                for val in list_of_matches:
-                    if not val:
-                        is_group_done=False
-                if is_group_done:
-                        swiss_round= get_swiss_stage(c,klasse)
-                        c.execute("UPDATE rounds SET is_done=? WHERE class=? and round_number=?",(1,klasse,swiss_round[0]))
-                        conn.commit()
             winner_id = recompute_team_stats(mid, stage_name, prev_s1p1, prev_s1p2, prev_s2p1, prev_s2p2, prev_s3p1, prev_s3p2)
             settings= c.execute("SELECT id, group_number FROM settings WHERE class =?",(klasse,)).fetchall()
             if stage_name == 'Quaters':
-                if settings[0][1]==4:
-                    if c.execute("SELECT team_group, group_placement FROM teams WHERE id=?",(winner_id,)).fetchone():
+                if c.execute("SELECT 1 FROM matches WHERE stage=? AND match_class=?",("swiss",klasse)).fetchone() is not None:
+                    if c.execute("SELECT 1 FROM teams WHERE class= ? AND id=? AND group_placement IN (1,8)",(klasse,winner_id)).fetchone() is not None:
+                        c.execute("UPDATE teams SET quaters_nr_winner=1 WHERE id=?",(winner_id,))
+                    if c.execute("SELECT 1 FROM teams WHERE class= ? AND id=? AND group_placement IN (3,6)",(klasse,winner_id)).fetchone() is not None:
+                        c.execute("UPDATE teams SET quaters_nr_winner=2 WHERE id=?",(winner_id,))
+                    if c.execute("SELECT 1 FROM teams WHERE class= ? AND id=? AND group_placement IN (2,7)",(klasse,winner_id)).fetchone() is not None:                        
+                        c.execute("UPDATE teams SET quaters_nr_winner=3 WHERE id=?",(winner_id,))
+                    if c.execute("SELECT 1 FROM teams WHERE class= ? AND id=? AND group_placement IN (4,5)",(klasse,winner_id)).fetchone() is not None:
+                        c.execute("UPDATE teams SET quaters_nr_winner=4 WHERE id=?",(winner_id,))
+                    conn.commit()
+                elif settings[0][1]==4:
+                    if c.execute("SELECT team_group, group_placement FROM teams WHERE id=?",(winner_id,)).fetchone() is not None:
                         winner = c.execute("SELECT team_group, group_placement FROM teams WHERE id=?",(winner_id,)).fetchone()
                     winner_group, winner_placement = winner
                     if winner_group=='A' and winner_placement ==1:
@@ -598,7 +600,7 @@ else:
                         c.execute("UPDATE teams SET quaters_nr_winner=1 WHERE id=?",(winner_id,))
                     conn.commit()
                 elif settings[0][1]==3:
-                    if c.execute("SELECT id, name FROM teams WHERE class=? and group_placement=?",(klasse, 3)).fetchone():
+                    if c.execute("SELECT id, name FROM teams WHERE class=? and group_placement=?",(klasse, 3)).fetchone() is not None:
                         S_teams = c.execute("SELECT id, name, team_group FROM teams WHERE class=? and group_placement=? ORDER BY wins DESC, lsets ASC, lpoints ASC",(klasse, 3)).fetchall()
                         is_done_list = c.execute("SELECT group_name FROM groups WHERE class=? and is_done=1",(klasse,)).fetchall()
                         if len(is_done_list)==3:
@@ -640,7 +642,7 @@ else:
                                 conn.commit()
 
             if stage_name == 'Semis':
-                if c.execute("SELECT name, quaters_nr_winner FROM teams WHERE id=?",(winner_id,)).fetchone():
+                if c.execute("SELECT name, quaters_nr_winner FROM teams WHERE id=?",(winner_id,)).fetchone() is not None:
                     winner = c.execute("SELECT name, quaters_nr_winner FROM teams WHERE id=?",(winner_id,)).fetchone()
                 winner_name, winner_quaters = winner
                 if winner_quaters==1 or winner_quaters ==2:

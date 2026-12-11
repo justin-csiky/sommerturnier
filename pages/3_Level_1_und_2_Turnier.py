@@ -1,8 +1,9 @@
 import streamlit as st
 import random
+import networkx as nx
 from functools import lru_cache
 from database import get_connection
-from database import save_opponent
+from database import save_opponents
 from database import have_played
 from database import set_swiss_stage
 from database import get_swiss_stage
@@ -44,135 +45,141 @@ st.markdown("""
         }
     </style>
 """, unsafe_allow_html=True)
-def swiss_pairings(teams, first_round=False):
+def swiss_pairings(teams,cursor, first_round=False,):
     if len(teams) < 2:
         raise ValueError("Mindestens 2 Teams benötigt.")
     # Runde 1: Zufällige Paarung
     if first_round:
         random.shuffle(teams)
         pairings = [
-            (teams[i][0], teams[i + 1][0])
+            (teams[i], teams[i + 1])
             for i in range(0, len(teams) - 1, 2)
         ]
-        bye = teams[-1][0] if len(teams) % 2 else None
+        bye = teams[-1] if len(teams) % 2 else None
         return pairings, bye
 
-    # # Ungerade Anzahl: Freilos bestimmen
-    # bye = None
+    # Ungerade Anzahl: Freilos bestimmen
+    bye = None
+    placeholders = ",".join("?" for _ in teams)
+    cursor.execute(f"""
+        SELECT id, wins, swiss_byes
+        FROM teams
+        WHERE id IN ({placeholders})
+    """, teams)
+    team_data = {
+        row[0]: {
+            "points": row[1],
+            "byes": row[2]
+        }
+        for row in cursor.fetchall()
+    }
+    # Prüfen, ob alle Teams gefunden wurden
+    if len(team_data) != len(teams):
+        raise ValueError("Nicht alle Team-IDs wurden gefunden.")
 
-    # if len(teams) % 2:
-    #     lowest_points = min(t["points"] for t in teams)
+    # 2. Bisherige Gegner laden
+    opponents = {team_id: set() for team_id in teams}
 
-    #     candidates = [
-    #         t for t in teams
-    #         if t["points"] == lowest_points
-    #     ]
+    cursor.execute(f"""
+        SELECT team_id, opponent_id
+        FROM opponents
+        WHERE team_id IN ({placeholders})
+    """, teams)
 
-    #     min_byes = min(t["byes"] for t in candidates)
+    for team_id, opponent_id in cursor.fetchall():
+        opponents[team_id].add(opponent_id)
 
-    #     candidates = [
-    #         t for t in candidates
-    #         if t["byes"] == min_byes
-    #     ]
+    # 3. Mögliche Freilose bestimmen
+    bye = None
 
-    #     # Zufällige Reihenfolge bei gleichwertigen Kandidaten
-    #     random.shuffle(candidates)
+    if len(teams) % 2 == 1:
 
-    #     bye = candidates[0]["id"]
-    #     teams.remove(candidates[0])
+        # Erst Teams ohne bisheriges Freilos,
+        # innerhalb dieser Gruppe die mit den wenigsten Punkten.
+        bye_candidates = sorted(
+            teams,
+            key=lambda t: (
+                team_data[t]["byes"],
+                team_data[t]["points"]
+            )
+        )
 
-    # # Nach Punkten sortieren
-    # teams.sort(key=lambda t: t["points"], reverse=True)
+    else:
+        bye_candidates = [None]
 
-    # n = len(teams)
+    # 4. Paarungen berechnen
+    for candidate in bye_candidates:
 
-    # @lru_cache(maxsize=None)
-    # def solve(mask):
+        remaining = [
+            t for t in teams
+            if t != candidate
+        ]
 
-    #     if mask == 0:
-    #         return (0, 0), ()
+        graph = nx.Graph()
+        graph.add_nodes_from(remaining)
 
-    #     # Erstes noch nicht gepaartes Team
-    #     i = next(
-    #         i for i in range(n)
-    #         if mask & (1 << i)
-    #     )
+        points = [
+            team_data[t]["points"]
+            for t in remaining
+        ]
 
-    #     team = teams[i]
-    #     remaining = mask & ~(1 << i)
+        max_diff = max(points) - min(points) if points else 0
 
-    #     best_cost = None
-    #     best_pairings = []
+        # Eine Abweichung bei der Punktzahl
+        # soll stärker gewichtet werden als jede
+        # mögliche Summe von Punktdifferenzen.
+        max_cross_penalty = (
+            (len(remaining) // 2) * max_diff + 1
+        )
 
-    #     candidates = [
-    #         j for j in range(i + 1, n)
-    #         if remaining & (1 << j)
-    #         and teams[j]["id"] not in team["opponents"]
-    #     ]
+        # Alle möglichen Paarungen untersuchen
+        for i, team1 in enumerate(remaining):
 
-    #     # Gleiche Punktzahl zuerst ausprobieren
-    #     random.shuffle(candidates)
-    #     candidates.sort(
-    #         key=lambda j: abs(
-    #             team["points"] - teams[j]["points"]
-    #         )
-    #     )
+            for team2 in remaining[i + 1:]:
 
-    #     for j in candidates:
+                # Keine Wiederholungsspiele
+                if team2 in opponents[team1]:
+                    continue
 
-    #         opponent = teams[j]
+                p1 = team_data[team1]["points"]
+                p2 = team_data[team2]["points"]
 
-    #         new_mask = remaining & ~(1 << j)
+                cross_group = int(p1 != p2)
+                point_difference = abs(p1 - p2)
 
-    #         result = solve(new_mask)
+                weight = -(
+                    cross_group * max_cross_penalty
+                    + point_difference
+                )
 
-    #         if result is None:
-    #             continue
+                graph.add_edge(
+                    team1,
+                    team2,
+                    weight=weight
+                )
 
-    #         sub_cost, sub_pairings = result
+        # Optimales Matching berechnen
+        matching = nx.max_weight_matching(
+            graph,
+            maxcardinality=True,
+            weight="weight"
+        )
 
-    #         # Kosten der Paarung
-    #         cross_group = int(
-    #             team["points"] != opponent["points"]
-    #         )
+        # Nur vollständige Paarungen akzeptieren
+        if len(matching) * 2 == len(remaining):
 
-    #         point_difference = abs(
-    #             team["points"] - opponent["points"]
-    #         )
+            pairings = [
+                (team1, team2)
+                for team1, team2 in matching
+            ]
 
-    #         cost = (
-    #             sub_cost[0] + cross_group,
-    #             sub_cost[1] + point_difference
-    #         )
+            bye = candidate
+            return pairings, bye
 
-    #         pairing = (
-    #             team["id"],
-    #             opponent["id"]
-    #         )
-
-    #         if best_cost is None or cost < best_cost:
-    #             best_cost = cost
-    #             best_pairings = [pairing + sub_pairings]
-
-    #         elif cost == best_cost:
-    #             best_pairings.append(pairing + sub_pairings)
-
-    #     if best_cost is None:
-    #         return None
-
-    #     # Bei gleichwertigen Lösungen zufällig wählen
-    #     return best_cost, random.choice(best_pairings)
-
-    # result = solve((1 << n) - 1)
-
-    # if result is None:
-    #     raise ValueError(
-    #         "Keine gültige Swiss-Auslosung ohne Wiederholungen möglich."
-    #     )
-
-    # _, pairings = result
-
-    # return list(pairings), bye
+    raise ValueError(
+        "Es konnten keine vollständigen Paarungen "
+        "ohne Wiederholungsspiele gefunden werden."
+    )
 def parse_to_int(v):
     try:
         return int(v)
@@ -319,91 +326,101 @@ def draw_tree(klasse, number_groups):
     finals_team1 = [0,"tbd"]
     finals_team2 = [0,"tbd"]
     winner = [0,"tbd"]
-    if number_groups==4:
-        if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 1)).fetchone():
-            quaters1_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 1)).fetchone()
-        if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'D', 2)).fetchone():
-            quaters1_team2 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'D', 2)).fetchone()
-        if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 1)).fetchone():
-            quaters2_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 1)).fetchone()
-        if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 2)).fetchone():
-            quaters2_team2 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 2)).fetchone()
-        if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 1)).fetchone():
-            quaters3_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 1)).fetchone()
-        if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 2)).fetchone():
-            quaters3_team2 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 2)).fetchone()
-        if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'D', 1)).fetchone():
-            quaters4_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'D', 1)).fetchone()
-        if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 2)).fetchone():
-            quaters4_team2 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 2)).fetchone()
-    elif number_groups==3:
-        if c.execute("SELECT id, name FROM teams WHERE class=? and group_placement=?",(klasse, 3)).fetchone():
-            S_teams = c.execute("SELECT id, name, team_group FROM teams WHERE class=? and group_placement=? ORDER BY wins DESC, lsets ASC, lpoints ASC",(klasse, 3)).fetchall()
-            is_done_list = c.execute("SELECT group_name FROM groups WHERE class=? and is_done=1",(klasse,)).fetchall()
-            if len(is_done_list)==3:
-                if S_teams[2][2]=='C':
-                    c.execute("UPDATE settings SET which_third_is_missing=3 WHERE class=?",(klasse,))
-                    conn.commit()
-                    if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 2)).fetchone():
-                        quaters4_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 2)).fetchone()
-                    if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 2)).fetchone():
-                        quaters4_team2 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 2)).fetchone()
-                    if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 1)).fetchone():
-                        quaters1_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 1)).fetchone()
-                    if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 1)).fetchone():
-                        quaters2_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 1)).fetchone()
-                    if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 1)).fetchone():
-                        quaters3_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 1)).fetchone()
-                    if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 2)).fetchone():
-                        quaters2_team2 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 2)).fetchone()
-                    if S_teams[0][2]=='A':
-                        quaters1_team2 = S_teams[1]
-                        quaters3_team2 = S_teams[0]
-                    else:
-                        quaters1_team2 = S_teams[0]
-                        quaters3_team2 = S_teams[1]
-                if S_teams[2][2]=='B':
-                    c.execute("UPDATE settings SET which_third_is_missing=2 WHERE class=?",(klasse,))
-                    conn.commit()
-                    if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 2)).fetchone():
-                        quaters4_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 2)).fetchone()
-                    if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 2)).fetchone():
-                        quaters4_team2 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 2)).fetchone()
-                    if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 1)).fetchone():
-                        quaters1_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 1)).fetchone()
-                    if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 1)).fetchone():
-                        quaters3_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 1)).fetchone()
-                    if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 1)).fetchone():
-                        quaters2_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 1)).fetchone()
-                    if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 2)).fetchone():
-                        quaters2_team2 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 2)).fetchone()
-                    if S_teams[0][2]=='A':
-                        quaters1_team2 = S_teams[1]
-                        quaters3_team2 = S_teams[0]
-                    else:
-                        quaters1_team2 = S_teams[0]
-                        quaters3_team2 = S_teams[1]
-                if S_teams[2][2]=='A':
-                    c.execute("UPDATE settings SET which_third_is_missing=1 WHERE class=?",(klasse,))
-                    conn.commit()
-                    if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 2)).fetchone():
-                        quaters4_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 2)).fetchone()
-                    if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 2)).fetchone():
-                        quaters4_team2 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 2)).fetchone()
-                    if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 1)).fetchone():
-                        quaters3_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 1)).fetchone()
-                    if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 1)).fetchone():
-                        quaters1_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 1)).fetchone()
-                    if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 1)).fetchone():
-                        quaters2_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 1)).fetchone()
-                    if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 2)).fetchone():
-                        quaters2_team2 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 2)).fetchone()
-                    if S_teams[0][2]=='B':
-                        quaters1_team2 = S_teams[1]
-                        quaters3_team2 = S_teams[0]
-                    else:
-                        quaters1_team2 = S_teams[0]
-                        quaters3_team2 = S_teams[1]
+    if c.execute("SELECT 1 FROM groups WHERE is_done=1 AND class=?",(klasse,)).fetchone():
+        teams=c.execute("SELECT id, name FROM teams WHERE class=? and group_placement<9 ORDER BY group_placement ASC",(klasse,)).fetchall()
+        quaters1_team1 = teams[0]
+        quaters1_team2 = teams[7]
+        quaters2_team1 = teams[2]
+        quaters2_team2 = teams[5]
+        quaters3_team1 = teams[1]
+        quaters3_team2 = teams[6]
+        quaters4_team1 = teams[3]
+        quaters4_team2 = teams[4]
+    # if number_groups==4:
+    #     if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 1)).fetchone():
+    #         quaters1_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 1)).fetchone()
+    #     if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'D', 2)).fetchone():
+    #         quaters1_team2 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'D', 2)).fetchone()
+    #     if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 1)).fetchone():
+    #         quaters2_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 1)).fetchone()
+    #     if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 2)).fetchone():
+    #         quaters2_team2 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 2)).fetchone()
+    #     if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 1)).fetchone():
+    #         quaters3_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 1)).fetchone()
+    #     if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 2)).fetchone():
+    #         quaters3_team2 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 2)).fetchone()
+    #     if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'D', 1)).fetchone():
+    #         quaters4_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'D', 1)).fetchone()
+    #     if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 2)).fetchone():
+    #         quaters4_team2 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 2)).fetchone()
+    # elif number_groups==3:
+    #     if c.execute("SELECT id, name FROM teams WHERE class=? and group_placement=?",(klasse, 3)).fetchone():
+    #         S_teams = c.execute("SELECT id, name, team_group FROM teams WHERE class=? and group_placement=? ORDER BY wins DESC, lsets ASC, lpoints ASC",(klasse, 3)).fetchall()
+    #         is_done_list = c.execute("SELECT group_name FROM groups WHERE class=? and is_done=1",(klasse,)).fetchall()
+    #         if len(is_done_list)==3:
+    #             if S_teams[2][2]=='C':
+    #                 c.execute("UPDATE settings SET which_third_is_missing=3 WHERE class=?",(klasse,))
+    #                 conn.commit()
+    #                 if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 2)).fetchone():
+    #                     quaters4_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 2)).fetchone()
+    #                 if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 2)).fetchone():
+    #                     quaters4_team2 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 2)).fetchone()
+    #                 if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 1)).fetchone():
+    #                     quaters1_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 1)).fetchone()
+    #                 if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 1)).fetchone():
+    #                     quaters2_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 1)).fetchone()
+    #                 if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 1)).fetchone():
+    #                     quaters3_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 1)).fetchone()
+    #                 if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 2)).fetchone():
+    #                     quaters2_team2 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 2)).fetchone()
+    #                 if S_teams[0][2]=='A':
+    #                     quaters1_team2 = S_teams[1]
+    #                     quaters3_team2 = S_teams[0]
+    #                 else:
+    #                     quaters1_team2 = S_teams[0]
+    #                     quaters3_team2 = S_teams[1]
+    #             if S_teams[2][2]=='B':
+    #                 c.execute("UPDATE settings SET which_third_is_missing=2 WHERE class=?",(klasse,))
+    #                 conn.commit()
+    #                 if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 2)).fetchone():
+    #                     quaters4_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 2)).fetchone()
+    #                 if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 2)).fetchone():
+    #                     quaters4_team2 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 2)).fetchone()
+    #                 if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 1)).fetchone():
+    #                     quaters1_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 1)).fetchone()
+    #                 if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 1)).fetchone():
+    #                     quaters3_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 1)).fetchone()
+    #                 if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 1)).fetchone():
+    #                     quaters2_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 1)).fetchone()
+    #                 if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 2)).fetchone():
+    #                     quaters2_team2 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 2)).fetchone()
+    #                 if S_teams[0][2]=='A':
+    #                     quaters1_team2 = S_teams[1]
+    #                     quaters3_team2 = S_teams[0]
+    #                 else:
+    #                     quaters1_team2 = S_teams[0]
+    #                     quaters3_team2 = S_teams[1]
+    #             if S_teams[2][2]=='A':
+    #                 c.execute("UPDATE settings SET which_third_is_missing=1 WHERE class=?",(klasse,))
+    #                 conn.commit()
+    #                 if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 2)).fetchone():
+    #                     quaters4_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 2)).fetchone()
+    #                 if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 2)).fetchone():
+    #                     quaters4_team2 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 2)).fetchone()
+    #                 if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 1)).fetchone():
+    #                     quaters3_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 1)).fetchone()
+    #                 if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 1)).fetchone():
+    #                     quaters1_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'B', 1)).fetchone()
+    #                 if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 1)).fetchone():
+    #                     quaters2_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'C', 1)).fetchone()
+    #                 if c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 2)).fetchone():
+    #                     quaters2_team2 = c.execute("SELECT id, name FROM teams WHERE class=? and team_group=? and group_placement=?",(klasse,'A', 2)).fetchone()
+    #                 if S_teams[0][2]=='B':
+    #                     quaters1_team2 = S_teams[1]
+    #                     quaters3_team2 = S_teams[0]
+    #                 else:
+    #                     quaters1_team2 = S_teams[0]
+    #                     quaters3_team2 = S_teams[1]
     if c.execute("SELECT id, name FROM teams WHERE class=? and quaters_nr_winner=1",(klasse,)).fetchone():
         semi1_team1 = c.execute("SELECT id, name FROM teams WHERE class=? and quaters_nr_winner=1",(klasse,)).fetchone()
     if c.execute("SELECT id, name FROM teams WHERE class=? and quaters_nr_winner=2",(klasse,)).fetchone():
@@ -683,6 +700,7 @@ def draw_tree(klasse, number_groups):
             </div>
             """, unsafe_allow_html=True)
 view=st.query_params.get("view")
+site=st.query_params.get("tab")
 if "admin" not in st.session_state:
     st.session_state.admin = False
 if "selected_match" not in st.session_state:
@@ -738,7 +756,7 @@ if st.session_state.admin and not st.session_state.input_mode and (view!="displa
                     with st.container(horizontal=True):
                         st.space("stretch")
                         if c.execute("SELECT id, class FROM groups WHERE is_done=0 and class='LVL1/2' and group_name='A'").fetchone():
-                            if st.button(":red[Gruppe beenden]",width=200,key="ad_bt_gruppeA"):
+                            if st.button(":red[Swiss beenden]",width=200,key="ad_bt_gruppeA"):
                                 finish_group('A')
                         else:
                             if st.button(":red[Platzierung neu eintragen]",width=200,key="ad_bt2_gruppeA"):
@@ -853,31 +871,11 @@ if st.session_state.admin and not st.session_state.input_mode and (view!="displa
         first_round=True
         if swiss_round[0]!=0:
             first_round=False
-        with st.form("swiss_edit", width=700):
-            with st.container(horizontal=True):
-                st.space("stretch")
-                st.markdown(
-                    """
-                    <div style="padding-top: 7px;">
-                        Court:
-                    </div>
-                    """,
-                    unsafe_allow_html=True
-                )
-                new=st.text_input("round number", width=50, label_visibility="collapsed",value=swiss_round)
-                st.space("stretch")
-            with st.container(horizontal=True):
-                st.space("stretch")
-                if st.form_submit_button("Update",width=100,key="sub_btn_court"):
-                    c.execute("UPDATE settings SET swiss_match_number=? WHERE class=?",(new,klasse))
-                    conn.commit()
-                st.space("stretch")
-        st.space("stretch")
         pairs=None
-        if c.execute("SELECT 1 FROM rounds WHERE round_number=? AND class=? AND is_done=?",(swiss_round[0], klasse,1)).fetchone() is not None or swiss_round[0]==0:
+        if (c.execute("SELECT 1 FROM rounds WHERE round_number=? AND class=? AND is_done=?",(swiss_round[0], klasse,1)).fetchone() is not None or swiss_round[0]==0) and c.execute("SELECT 1 FROM groups WHERE is_done=0 and class=?",(klasse,)).fetchone():
             if st.button("Generate matches",key="match_gen",width=200):
-                teams = c.execute("SELECT id FROM teams WHERE class=?",(klasse,)).fetchall()
-                pairs = swiss_pairings(teams,first_round)
+                teams = [row[0] for row in c.execute("SELECT id FROM teams WHERE class=?",(klasse,)).fetchall()]
+                pairs = swiss_pairings(teams,c,first_round)
                 for i in pairs[0]:
                     st.markdown(f"({get_team_name(c,i[0])};{get_team_name(c,i[1])})")
                 if pairs[1]!=None:
@@ -887,6 +885,7 @@ if st.session_state.admin and not st.session_state.input_mode and (view!="displa
                     VALUES (?, ?, ?)
                 """, (swiss_round[0]+1,pairs[1], klasse))
                 conn.commit()
+                save_opponents(c,pairs[0],swiss_round[0]+1,pairs[1])
                 for i in pairs[0]:                             
                     c.execute("""
                         INSERT INTO matches (player1_id, player2_id, court, is_visible, match_class, stage, round_id)
@@ -896,7 +895,59 @@ if st.session_state.admin and not st.session_state.input_mode and (view!="displa
                 c.execute("UPDATE settings SET swiss_match_number=? WHERE class=?",(swiss_round[0]+1,klasse))
                 conn.commit()
                 st.rerun()
-        a = c.execute("SELECT player1_id, player2_id, court, is_visible, match_class, stage, round_id FROM matches WHERE match_class=?",(klasse,)).fetchall()
+        elif c.execute("SELECT 1 FROM groups WHERE is_done=0 and class=?",(klasse,)).fetchone():
+            if st.button("End previous swiss stage",key="swiss_end",width=200):
+                c.execute("UPDATE rounds SET is_done=1 WHERE class=? and round_number=?",(klasse,swiss_round[0]))
+                conn.commit()
+                st.rerun()
+        elif not len(c.execute("SELECT 1 FROM matches WHERE match_class=? and stage=?",(klasse,"Quaters")).fetchall())==4:
+            if st.button("Add quaters matches",key="match_gen_2",width=200):
+                teams=c.execute("SELECT id, name FROM teams WHERE class=? and group_placement<9 ORDER BY group_placement ASC",(klasse,)).fetchall()
+                c.execute("""
+                    INSERT INTO matches (player1_id, player2_id, court, is_visible, match_class, stage)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                """, (teams[0][0], teams[7][0], 0,0 ,klasse, "Quaters"))
+                c.execute("""
+                    INSERT INTO matches (player1_id, player2_id, court, is_visible, match_class, stage)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                """, (teams[2][0], teams[5][0], 0,0 ,klasse, "Quaters"))
+                c.execute("""
+                    INSERT INTO matches (player1_id, player2_id, court, is_visible, match_class, stage)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                """, (teams[1][0], teams[6][0], 0,0 ,klasse, "Quaters"))
+                c.execute("""
+                    INSERT INTO matches (player1_id, player2_id, court, is_visible, match_class, stage)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                """, (teams[3][0], teams[4][0], 0,0 ,klasse, "Quaters"))
+                conn.commit()
+                st.rerun()
+        elif (not len(c.execute("SELECT 1 FROM matches WHERE match_class=? and stage=?",(klasse,"Semis")).fetchall())==2) and len(c.execute("SELECT 1 FROM teams WHERE class=? and quaters_nr_winner>?",(klasse,0)).fetchall())==4:
+            if st.button("Add semis matches",key="match_gen_3",width=200):
+                teams=c.execute("SELECT id, name FROM teams WHERE class=? and quaters_nr_winner>0 ORDER BY quaters_nr_winner ASC",(klasse,)).fetchall()
+                c.execute("""
+                    INSERT INTO matches (player1_id, player2_id, court, is_visible, match_class, stage)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                """, (teams[0][0], teams[1][0], 0,0 ,klasse, "Semis"))
+                c.execute("""
+                    INSERT INTO matches (player1_id, player2_id, court, is_visible, match_class, stage)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                """, (teams[2][0], teams[3][0], 0,0 ,klasse, "Semis"))
+                conn.commit()
+                st.rerun()
+        elif (not (len(c.execute("SELECT 1 FROM matches WHERE match_class=? and stage=?",(klasse,"Final")).fetchall())+len(c.execute("SELECT 1 FROM matches WHERE match_class=? and stage=?",(klasse,"Loser Final")).fetchall()))==2) and len(c.execute("SELECT 1 FROM teams WHERE class=? and semis_nr_winner>?",(klasse,0)).fetchall())==2:
+            if st.button("Add finals matches",key="match_gen_3",width=200):
+                teams=c.execute("SELECT id, name FROM teams WHERE class=? and quaters_nr_winner>0 ORDER BY semis_nr_winner ASC",(klasse,)).fetchall()
+                c.execute("""
+                    INSERT INTO matches (player1_id, player2_id, court, is_visible, match_class, stage)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                """, (teams[0][0], teams[1][0], 0,0 ,klasse, "Loser Final"))
+                c.execute("""
+                    INSERT INTO matches (player1_id, player2_id, court, is_visible, match_class, stage)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                """, (teams[2][0], teams[3][0], 0,0 ,klasse, "Final"))
+                conn.commit()
+                st.rerun()
+        a = c.execute("SELECT * FROM rounds WHERE class=?",(klasse,)).fetchall()
         for i in a:
             print(i)            
             
@@ -921,43 +972,43 @@ elif view!="display":
                     ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
                     """).fetchall()
                     print_table_alt(raw,'A')
-                st.space("xxsmall")
-                if st.session_state.language== "german":
-                    grB = st.expander("Gruppe B", on_change="rerun",key="ad_gruppeB",expanded=True)
-                if st.session_state.language== "english":
-                    grB = st.expander("Group B", on_change="rerun",key="ad_gruppeB",expanded=True)
-                with grB:
-                    raw = c.execute("""
-                    SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
-                    FROM teams WHERE class LIKE '%LVL1/2%'
-                    ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
-                    """).fetchall()
-                    print_table_alt(raw,'B')
-                st.space("xxsmall")
-                if st.session_state.language== "german":
-                    grC = st.expander("Gruppe C", on_change="rerun",key="ad_gruppeC",expanded=True)
-                if st.session_state.language== "english":
-                    grC = st.expander("Group C", on_change="rerun",key="ad_gruppeC",expanded=True)
-                with grC:
-                    raw = c.execute("""
-                    SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
-                    FROM teams WHERE class LIKE '%LVL1/2%'
-                    ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
-                    """).fetchall()
-                    print_table_alt(raw,'C')
-                st.space("xxsmall")
-                if settings[0][1]==4:
-                    if st.session_state.language== "german":
-                        grD = st.expander("Gruppe D", on_change="rerun",key="ad_gruppeD",expanded=True)
-                    if st.session_state.language== "english":
-                        grD = st.expander("Group D", on_change="rerun",key="ad_gruppeD",expanded=True)
-                    with grD:
-                        raw = c.execute("""
-                        SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
-                        FROM teams WHERE class LIKE '%LVL1/2%'
-                        ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
-                        """).fetchall()
-                        print_table_alt(raw,'D')
+                # st.space("xxsmall")
+                # if st.session_state.language== "german":
+                #     grB = st.expander("Gruppe B", on_change="rerun",key="ad_gruppeB",expanded=True)
+                # if st.session_state.language== "english":
+                #     grB = st.expander("Group B", on_change="rerun",key="ad_gruppeB",expanded=True)
+                # with grB:
+                #     raw = c.execute("""
+                #     SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
+                #     FROM teams WHERE class LIKE '%LVL1/2%'
+                #     ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
+                #     """).fetchall()
+                #     print_table_alt(raw,'B')
+                # st.space("xxsmall")
+                # if st.session_state.language== "german":
+                #     grC = st.expander("Gruppe C", on_change="rerun",key="ad_gruppeC",expanded=True)
+                # if st.session_state.language== "english":
+                #     grC = st.expander("Group C", on_change="rerun",key="ad_gruppeC",expanded=True)
+                # with grC:
+                #     raw = c.execute("""
+                #     SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
+                #     FROM teams WHERE class LIKE '%LVL1/2%'
+                #     ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
+                #     """).fetchall()
+                #     print_table_alt(raw,'C')
+                # st.space("xxsmall")
+                # if settings[0][1]==4:
+                #     if st.session_state.language== "german":
+                #         grD = st.expander("Gruppe D", on_change="rerun",key="ad_gruppeD",expanded=True)
+                #     if st.session_state.language== "english":
+                #         grD = st.expander("Group D", on_change="rerun",key="ad_gruppeD",expanded=True)
+                #     with grD:
+                #         raw = c.execute("""
+                #         SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
+                #         FROM teams WHERE class LIKE '%LVL1/2%'
+                #         ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
+                #         """).fetchall()
+                #         print_table_alt(raw,'D')
             st.space("stretch")
     with tab2:
         with st.container(horizontal=True):
@@ -975,32 +1026,32 @@ else:
                         ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
                         """).fetchall()
                         print_table_alt(raw,'A')
-                    st.space("xxsmall")
-                    grB = st.expander("Group B", on_change="rerun",key="ad_gruppeB",expanded=True)
-                    with grB:
-                        raw = c.execute("""
-                        SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
-                        FROM teams WHERE class LIKE '%LVL1/2%'
-                        ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
-                        """).fetchall()
-                        print_table_alt(raw,'B')
-                    st.space("xxsmall")
-                    grC = st.expander("Group C", on_change="rerun",key="ad_gruppeC",expanded=True)
-                    with grC:
-                        raw = c.execute("""
-                        SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
-                        FROM teams WHERE class LIKE '%LVL1/2%'
-                        ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
-                        """).fetchall()
-                        print_table_alt(raw,'C')
-                    st.space("xxsmall")
-                    if settings[0][1]==4:
-                        grD = st.expander("Group D", on_change="rerun",key="ad_gruppeD",expanded=True)
-                        with grD:
-                            raw = c.execute("""
-                            SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
-                            FROM teams WHERE class LIKE '%LVL1/2%'
-                            ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
-                            """).fetchall()
-                            print_table_alt(raw,'D')
+                    # st.space("xxsmall")
+                    # grB = st.expander("Group B", on_change="rerun",key="ad_gruppeB",expanded=True)
+                    # with grB:
+                    #     raw = c.execute("""
+                    #     SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
+                    #     FROM teams WHERE class LIKE '%LVL1/2%'
+                    #     ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
+                    #     """).fetchall()
+                    #     print_table_alt(raw,'B')
+                    # st.space("xxsmall")
+                    # grC = st.expander("Group C", on_change="rerun",key="ad_gruppeC",expanded=True)
+                    # with grC:
+                    #     raw = c.execute("""
+                    #     SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
+                    #     FROM teams WHERE class LIKE '%LVL1/2%'
+                    #     ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
+                    #     """).fetchall()
+                    #     print_table_alt(raw,'C')
+                    # st.space("xxsmall")
+                    # if settings[0][1]==4:
+                    #     grD = st.expander("Group D", on_change="rerun",key="ad_gruppeD",expanded=True)
+                    #     with grD:
+                    #         raw = c.execute("""
+                    #         SELECT name, wins, loses, wsets, lsets, wpoints, lpoints, team_group
+                    #         FROM teams WHERE class LIKE '%LVL1/2%'
+                    #         ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC
+                    #         """).fetchall()
+                    #         print_table_alt(raw,'D')
                 st.space("stretch")
