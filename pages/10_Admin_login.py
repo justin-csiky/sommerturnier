@@ -85,6 +85,7 @@ with st.container(horizontal=True):
         st.rerun()
 if st.session_state.admin:
     st.subheader(":green[Logged in]",anchor=False)
+    st.space("small")
     if st.session_state.input_mode:
         if st.checkbox("Input Modus aus",key="inputcheck"):
             st.session_state.input_mode = False
@@ -93,7 +94,43 @@ if st.session_state.admin:
         if st.checkbox("Input Modus an",key="inputcheck"):
             st.session_state.input_mode = True
             st.rerun()
-    st.divider()
+    st.space("small")
+    if st.session_state.admin and not st.session_state.input_mode:
+        with st.container(border=True):
+    #------------------
+    #Teams löschen
+    #------------------
+            st.subheader(":material/Delete: Delete Team", anchor=False)
+            teams = c.execute("SELECT id, name FROM teams").fetchall()
+            team_names = [t[1] for t in teams]
+            team_dict = {t[1]: t[0] for t in teams}
+            with st.container(horizontal=True,border=False):
+                team_to_delete = st.selectbox("Select team", team_names,width=200, label_visibility="collapsed",placeholder="Select Team",index=None)
+                st.space("stretch")
+                if st.button(":material/do_not_disturb_on: Delete",width=100):
+                    team_id = team_dict[team_to_delete]
+                    # check if used in matches
+                    used = c.execute("""
+                        SELECT 1 FROM matches
+                        WHERE player1_id=? OR player2_id=?
+                        LIMIT 1
+                    """, (team_id, team_id)).fetchone()
+                    if used:
+                        st.warning("Team is used in matches")
+                        if st.button("Force delete (danger)"):
+                            c.execute("""
+                                DELETE FROM matches
+                                WHERE player1_id=? OR player2_id=?
+                            """, (team_id, team_id))
+                            c.execute("DELETE FROM teams WHERE id=?", (team_id,))
+                            conn.commit()
+                            st.success("Team and related matches deleted")
+                            st.rerun()
+                    else:
+                        c.execute("DELETE FROM teams WHERE id=?", (team_id,))
+                        conn.commit()
+                        st.rerun() 
+    st.space("small")
     st.subheader(":blue[DB Editor (Use with care)]",anchor=False)
     with st.container(horizontal=True):
         st.space("stretch")

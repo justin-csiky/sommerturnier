@@ -91,7 +91,7 @@ def print_table_alt(r,group):
     if table1==[]:
         with st.container(horizontal=True):
             st.space("stretch")
-            st.markdown(":blue[Turnierleitung erstellt Gruppe...]")
+            st.markdown(":blue[You shall not pass]")
             st.space("stretch")
     else:
         rows_html = ""

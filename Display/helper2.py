@@ -11,7 +11,7 @@ import time
 
 websites = [
     "https://xmasusp.streamlit.app/Matches?view=display",
-    "https://xmasusp.streamlit.app/Herren_Doppel_Turnier?view=display"
+    "https://xmasusp.streamlit.app/Herren_Doppel_Turnier?view=display",
     "https://xmasusp.streamlit.app/Herren_Doppel_Turnier?view=display2"
 ]
 

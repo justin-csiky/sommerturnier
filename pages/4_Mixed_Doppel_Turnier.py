@@ -36,12 +36,77 @@ st.markdown("""
         }
     </style>
 """, unsafe_allow_html=True)
-st.set_page_config(page_title="Weihnachtsturnier",initial_sidebar_state="expanded",layout="wide",page_icon=":badminton:")
+st.set_page_config(page_title="Weihnachtsturnier",initial_sidebar_state="collapsed",layout="wide",page_icon=":badminton:")
 def parse_to_int(v):
     try:
         return int(v)
     except:
         return 0
+import random
+
+def create_round(conn, team_ids, match_class, round_number):
+
+    team_ids = list(team_ids)
+    random.shuffle(team_ids)
+
+    # Bisherige Begegnungen laden
+    placeholders = ",".join("?" for _ in team_ids)
+
+    rows = conn.execute(f"""
+        SELECT team_id, opponent_id
+        FROM opponents
+        WHERE team_id IN ({placeholders})
+    """, team_ids).fetchall()
+
+    opponents = {(row[0], row[1]) for row in rows}
+
+    # Freilos-Kandidaten nach bisherigen Freilosen sortieren
+    bye_counts = dict(conn.execute(f"""
+        SELECT id, swiss_byes FROM teams
+        WHERE id IN ({placeholders})
+    """, team_ids).fetchall())
+
+    bye_candidates = sorted(
+        team_ids,
+        key=lambda team: bye_counts.get(team, 0)
+    ) if len(team_ids) % 2 else [None]
+
+    # Rekursive Suche nach einer vollständigen Paarung
+    def pair(remaining):
+        if not remaining:
+            return []
+
+        first = remaining[0]
+        candidates = remaining[1:]
+        random.shuffle(candidates)
+
+        for other in candidates:
+            if (first, other) in opponents:
+                continue
+
+            rest = [t for t in remaining if t not in (first, other)]
+            result = pair(rest)
+
+            if result is not None:
+                return [(first, other)] + result
+
+        return None
+
+    pairings = None
+    bye = None
+
+    for candidate in bye_candidates:
+        remaining = [t for t in team_ids if t != candidate]
+        result = pair(remaining)
+
+        if result is not None:
+            pairings = result
+            bye = candidate
+            break
+
+    if pairings is None:
+        st.error("Keine vollständige Paarung ohne Wiederholungen möglich.")
+    return pairings, bye
 def print_table(r,group):
     h1, h2, h3, h4 = st.columns([.4,.1,.1,.1],gap="xsmall")
     h1.markdown(":blue[:material/group: **Team**]")
@@ -222,56 +287,95 @@ if st.session_state.admin and not st.session_state.input_mode and (view!="displa
                         st.space("stretch")
             st.space("stretch")
     with tab2:
-            klasse = "MX"
-            st.subheader(":material/Add_2: Add Team", anchor=False)
-            with st.form("add_team", clear_on_submit=True,border=False):
-                with st.container(horizontal=True):
-                    name = st.text_input("Team Name",width=200,label_visibility="collapsed",placeholder="Team Name")
-                    st.space("stretch")
-                    submit = st.form_submit_button(":material/Add_Circle:\u00A0\u00A0Add",width=100)
-                if submit:
-                    if not name:
-                        st.error("Enter name")
+        klasse = "MX"
+        st.subheader(":material/Add_2: Add Team", anchor=False)
+        with st.form("add_team", clear_on_submit=True,border=False):
+            with st.container(horizontal=True):
+                name = st.text_input("Team Name",width=200,label_visibility="collapsed",placeholder="Team Name")
+                st.space("stretch")
+                submit = st.form_submit_button(":material/Add_Circle:\u00A0\u00A0Add",width=100)
+            if submit:
+                if not name:
+                    st.error("Enter name")
+                else:
+                    exists = c.execute("SELECT id FROM teams WHERE name=?", (name,)).fetchone()
+                    if exists:
+                        st.error("Team exists")
                     else:
-                        exists = c.execute("SELECT id FROM teams WHERE name=?", (name,)).fetchone()
-                        if exists:
-                            st.error("Team exists")
-                        else:
+                        c.execute("""
+                            INSERT INTO teams (name, wins, loses, wsets, lsets, class, team_group, quaters_nr_winner, semis_nr_winner, finals_winner)
+                            VALUES (?,0,0,0,0,?,?,0,0,0)
+                        """, (name,klasse,"A"))
+                        conn.commit()
+                        groupcheck = c.execute("SELECT group_name FROM groups WHERE class=?", (klasse,)).fetchall()
+                        checkbit=False
+                        for names in groupcheck:
+                            if names[0]=="A":
+                                checkbit=True
+                        if not checkbit:
                             c.execute("""
-                                INSERT INTO teams (name, wins, loses, wsets, lsets, class, team_group, quaters_nr_winner, semis_nr_winner, finals_winner)
-                                VALUES (?,0,0,0,0,?,?,0,0,0)
-                            """, (name,klasse,"A"))
+                                INSERT INTO groups (class, group_name, is_done)
+                                VALUES (?,?,?)
+                            """, (klasse,"A",0))
                             conn.commit()
-                            groupcheck = c.execute("SELECT group_name FROM groups WHERE class=?", (klasse,)).fetchall()
-                            checkbit=False
-                            for names in groupcheck:
-                                if names[0]=="A":
-                                    checkbit=True
-                            if not checkbit:
-                                c.execute("""
-                                    INSERT INTO groups (class, group_name, is_done)
-                                    VALUES (?,?,?)
-                                """, (klasse,"A",0))
-                                conn.commit()
-                            st.rerun()
-            st.divider()
-            teams = c.execute("SELECT id, name FROM teams WHERE class=?",(klasse,)).fetchall()
-            team_dict = {name: tid for tid, name in teams}
-            names = list(team_dict.keys())
-            st.subheader(":material/Add_2: Add Match", anchor=False)
-            with st.form("add_match", clear_on_submit=True, border=False):
-                with st.container(horizontal=True,border=False, vertical_alignment="center",key="first"):
-                    p1_name = st.selectbox("Team 1", names,width=200,placeholder="Team 1",label_visibility="collapsed", index=None)
-                    p2_name = st.selectbox("Team 2", names,width=200,placeholder="Team 2",label_visibility="collapsed", index=None)
-                    st.space("stretch")
-                    submit = st.form_submit_button(":material/Add_Circle:\u00A0\u00A0Add",width=100)
-                if submit:                               
-                    c.execute("""
-                        INSERT INTO matches (player1_id, player2_id, court, is_visible, match_class, stage)
-                        VALUES (?, ?, ?, ?, ?, ?)
-                    """, (team_dict[p1_name], team_dict[p2_name], 0,0 ,klasse, "Group"))
+                        st.rerun()
+        st.divider()
+        teams = c.execute("SELECT id, name FROM teams WHERE class=?",(klasse,)).fetchall()
+        team_dict = {name: tid for tid, name in teams}
+        names = list(team_dict.keys())
+        st.subheader(":material/Add_2: Add Match", anchor=False)
+        with st.form("add_match", clear_on_submit=True, border=False):
+            with st.container(horizontal=True,border=False, vertical_alignment="center",key="first"):
+                p1_name = st.selectbox("Team 1", names,width=200,placeholder="Team 1",label_visibility="collapsed", index=None)
+                p2_name = st.selectbox("Team 2", names,width=200,placeholder="Team 2",label_visibility="collapsed", index=None)
+                st.space("stretch")
+                submit = st.form_submit_button(":material/Add_Circle:\u00A0\u00A0Add",width=100)
+            if submit:                               
+                c.execute("""
+                    INSERT INTO matches (player1_id, player2_id, court, is_visible, match_class, stage)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                """, (team_dict[p1_name], team_dict[p2_name], 0,0 ,klasse, "Group"))
+                conn.commit()
+                st.rerun()
+        st.divider()
+        if len(c.execute("SELECT 1 FROM teams WHERE class=?",(klasse,)).fetchall())>2 and c.execute("SELECT 1 FROM matches WHERE match_class=? and is_done=0",(klasse,)).fetchone() is None:
+            round_num=c.execute("SELECT swiss_match_number FROM settings WHERE class=?",(klasse,)).fetchone()[0]
+            team_ids=[row[0] for row in c.execute("SELECT id FROM teams WHERE class=?",(klasse,)).fetchall()]
+            if st.button("Matches erzeugen",key="match_gen_2",width=200):
+                pairings, bye = create_round(c,team_ids,"MX",round_num+1)
+                if pairings is not None:
+                    # Neue Runde erstellen
+                    cursor = c.execute("""
+                        INSERT INTO rounds (round_number, bye_team_id, class)
+                        VALUES (?, ?, ?)
+                    """, (round_num+1, bye, klasse))
+
+                    round_id = cursor.lastrowid
+
+                    # Matches und Gegner speichern
+                    for team1, team2 in pairings:
+
+                        c.execute("""
+                            INSERT INTO matches (player1_id, player2_id,court,is_visible, match_class, round_id)
+                            VALUES (?, ?,0,0, ?, ?)
+                        """, (team1, team2, klasse, round_id))
+
+                        c.execute("""
+                            INSERT INTO opponents (team_id, opponent_id, round_id)
+                            VALUES (?, ?, ?), (?, ?, ?)
+                        """, (team1, team2, round_id, team2, team1, round_id))
+
+                    if bye is not None:
+                        c.execute("""
+                            UPDATE teams SET swiss_byes = swiss_byes + 1
+                            WHERE id = ?
+                        """, (bye,))
+                    c.execute("UPDATE settings SET swiss_match_number=? WHERE class=?",(round_num+1,klasse))
                     conn.commit()
                     st.rerun()
+
+
+        
 elif view!="display" and view!="display2":
     if st.session_state.language=="german":
         tab1= st.tabs(["Übersicht"])

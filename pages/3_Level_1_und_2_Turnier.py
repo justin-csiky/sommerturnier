@@ -183,7 +183,7 @@ def swiss_pairings(teams,cursor, first_round=False,):
             bye = candidate
             return pairings, bye
 
-    raise ValueError(
+    st.error(
         "Es konnten keine vollständigen Paarungen "
         "ohne Wiederholungsspiele gefunden werden."
     )
@@ -306,7 +306,7 @@ def finish_group(gname):
     groupid = c.execute("SELECT id, class FROM groups WHERE class=? and group_name=?", ('LVL1/2',gname)).fetchone()
     c.execute("UPDATE groups SET is_done=1 WHERE id=?",(groupid[0],))
     conn.commit()
-    teams = c.execute("SELECT id FROM teams WHERE class=? and team_group=? ORDER BY wins DESC, lsets ASC, lpoints ASC", ('LVL1/2',gname)).fetchall()
+    teams = c.execute("SELECT id FROM teams WHERE class=? and team_group=? ORDER BY wins DESC, wsets DESC, lsets ASC, wpoints DESC, lpoints ASC", ('LVL1/2',gname)).fetchall()
     placement = 1
     for i in teams:
         id = i[0]
