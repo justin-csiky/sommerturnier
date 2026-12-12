@@ -86,9 +86,9 @@ with st.container(horizontal=True):
         st.snow()
     st.space("stretch")
 if st.session_state.language== "german":
-    st.title("Weihnachtsturnier - V2.0",anchor=False)
+    st.title("Unisport Weihnachtsturnier",anchor=False)
 elif st.session_state.language== "english":
-    st.title("Christmas tourney - V2.0",anchor=False)
+    st.title("Unisport christmas tourney",anchor=False)
 #st.markdown("<style>[data-testid='stHeaderActionElements'] {display: none;}</style>", unsafe_allow_html=True)
 with st.container(border=True,width=1000):
     if st.session_state.language == "english":
