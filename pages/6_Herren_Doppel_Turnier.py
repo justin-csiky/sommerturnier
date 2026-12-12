@@ -186,7 +186,7 @@ def draw_tree(klasse, number_groups):
     finals_team1 = [0,"tbd"]
     finals_team2 = [0,"tbd"]
     winner = [0,"tbd"]
-    if number_groups == len(c.execute("SELECT 1 FROM groups WHERE is_done=1 AND class=?",(klasse,)).fetchall()) and c.execute("SELECT 1 FROM teams WHERE quater_nr_contender>0").fetchone() is None:
+    if number_groups == len(c.execute("SELECT 1 FROM groups WHERE is_done=1 AND class=?",(klasse,)).fetchall()) and c.execute("SELECT 1 FROM teams WHERE quaters_nr_contender>0 AND class=?",(klasse,)).fetchone() is None:
         count=8//number_groups
         rest=8-number_groups*count
         teams=[row[0] for row in c.execute("SELECT id FROM teams WHERE class IN (?,?) and group_placement<?",(klasse,"DD",count+1)).fetchall()]
